@@ -5,6 +5,16 @@ import pycountry
 
 from pydantic import BaseModel, Field
 
+# DEFINING OPTIONS 
+
+ItemType = Literal[
+    "activity",
+    "attraction",
+    "restaurant",
+    "transport",
+    "other"
+]
+
 BookingType = Literal[
     "flight",
     "accommodation",
@@ -19,7 +29,130 @@ BookingStatus = Literal[
     "confirmed"
 ]
 
-class CreateTrip(BaseModel):
+CostSource = Literal[
+    "estimated",
+    "user"
+]
+
+COST_RULES = """ How the price of the item is calculated. If cost_source = 'user', the traveller gave the amount, put it in cost. If cost_source = 'estimated', give your approximation as a RANGE, with cost_low as the minimum value and cost_high as the maximum (never a single number); the code uses the mean cost. per_person says whether the prices are per traveller. A booking, when the item has one, takes priority over both: link it with booking_id """
+
+# DEFINING SHARED SCHEMAS
+
+class TripID(BaseModel):
+    """ Identifies an existing trip. """
+
+    trip_id: str | None = Field(
+        default = None,
+        description = "ID of the trip, if known."
+    )
+
+    destination: str | None = Field(
+        default = None,
+        description = "Destination of the trip, if its ID is unknown."
+    )
+
+    start_date: datetime.date | None = Field(
+        default = None,
+        description = "Start date of the trip, if needed to distinguish between trips."
+    )
+
+
+class BookingID(BaseModel):
+    """ Identifies an existing booking. """
+
+    booking_id: str | None = Field(
+        default = None,
+        description = "ID of the booking, if known."
+    )
+
+    trip_id: str | None = Field(
+        default = None,
+        description = "ID of the trip associated with the booking, if known."
+    )
+
+    name: str | None = Field(
+        default = None,
+        description = "Name of the airline, hotel, restaurant, activity, etc."
+    )
+
+    booking_date: datetime.date | None = Field(
+        default = None,
+        description = "Date of the booking, if needed to distinguish between bookings."
+    )
+
+    booking_type: BookingType | None = Field(
+        default = None,
+        description = "Type of booking, if known."
+    )
+
+class ItemID(BaseModel):
+    """ Identifies an existing itinerary item. """
+
+    item_id: str | None = Field(
+        default = None,
+        description = "ID of the itinerary item, if known."
+    )
+
+    trip_id: str | None = Field(
+        default = None,
+        description = "ID of the trip containing the item, if known."
+    )
+
+    title: str | None = Field(
+        default = None,
+        description = "Name or description of the itinerary item."
+    )
+
+    day: datetime.date | None = Field(
+        default = None,
+        description = "Date of the itinerary item, if needed to distinguish between items."
+    )
+
+    item_type: ItemType | None = Field(
+        default = None,
+        description = "Type of itinerary item, if known."
+    )
+
+
+class CurrencyFields(BaseModel):
+    currency: str = Field(
+        default = "EUR",
+        description = "ISO 4217 currency code (e.g. EUR, USD, GBP)."
+    )
+
+class CostFields(CurrencyFields):
+    """ Cost information for an itinerary item. """
+
+    cost_source: CostSource | None = Field(
+        default = None,
+        description = COST_RULES
+    )
+
+    cost: float | None = Field(
+        default = None,
+        description = "Exact cost provided by the user."
+    )
+
+    cost_low: float | None = Field(
+        default = None,
+        description = "Minimum estimated price."
+    )
+
+    cost_high: float | None = Field(
+        default = None,
+        description = "Maximum estimated price."
+    )
+
+    per_person: bool | None = Field(
+        default = None,
+        description = "Whether the prices are per traveller."
+    )
+
+# TRIP SCHEMAS
+
+class CreateTrip(CurrencyFields):
+    """ Creates a Trip. """
+
     destination: str = Field(
         description = "City the user wants to visit.")
     
@@ -31,22 +164,117 @@ class CreateTrip(BaseModel):
     
     budget: float | None = Field(
         default = None, 
-        description = "Total budget for the trip. ")
-    
-    currency: str = Field(
-        default = "EUR",
-        description = "ISO 4217 currency code for the trip budget (e.g. EUR, USD, GBP)."
-    )
+        description = "Total budget for the trip, if specified.")
 
     travelers: int = Field(
         default = 1,
         description = "Number of people travelling."
     )
 
-class CreateBooking(BaseModel):
-    trip_id: str = Field(
-        description = "ID of the trip associated with this booking."
+    preferences : str | None = Field(
+        default = None,
+        description = "Interests and preferences, in a sentence.")
+
+class GetTrip(TripID):
+    pass
+
+class UpdateTrip(CurrencyFields, TripID):
+    """ Fields to update in an existing trip. """
+
+    destination: str | None = None
+    start_date: datetime.date | None = None
+    end_date: datetime.date | None = None
+    budget: float | None = None
+    currency: str | None = None
+    travelers: int | None = None
+    preferences: str | None = None
+
+class ListTrips(BaseModel):
+    destination: str | None = Field(
+        default = None,
+        description = "Filter trips by destination, if specified."
     )
+
+class DeleteTrip(TripID):
+    pass
+
+# ITINERARY SCHEMAS
+
+class ItineraryItem(CostFields):
+    """ Itinerary item. """
+
+    title: str | None = None
+
+    item_type: ItemType | None = None
+
+    day: datetime.date | None = None
+
+    start_time: str | None = Field(
+        default = None,
+        description = "Start time in HH:MM format, 24-hour clock."
+    )
+
+    end_time: str | None = Field(
+        default = None,
+        description = "End time in HH:MM format, 24-hour clock."
+    )
+
+    location: str | None = None
+
+    cost_source: CostSource | None = Field(
+        default = None,
+        description = (
+            "Whether the cost was supplied by the user or estimated. "
+            "User-provided costs use cost. Estimated costs use cost_low "
+            "and cost_high."
+        )
+    )
+
+    booking_id: str | None = Field(
+        default = None,
+        description = "ID of the associated booking, if applicable."
+    )
+
+    notes: str | None = None
+
+
+class AddItem(ItineraryItem):
+    title: str
+    item_type: ItemType
+    day: datetime.date
+
+
+class ModifyItem(ItineraryItem, ItemID):
+    pass
+
+
+class RemoveItem(ItemID):
+    pass
+
+class GetItinerary(TripID):
+    pass
+
+
+class UpdateItinerary(CurrencyFields, TripID):
+    add: list[AddItem] = Field(
+        default_factory = list,
+        description = "Items to add to the itinerary."
+    )
+
+    modify: list[ModifyItem] = Field(
+        default_factory = list,
+        description = "Existing items to modify."
+    )
+
+    remove: list[RemoveItem] = Field(
+        default_factory = list,
+        description = "Existing items to remove."
+    )
+
+# BOOKING SCHEMAS
+
+class CreateBooking(CurrencyFields, TripID):
+    """ Creates a Booking. """
 
     booking_type: BookingType = Field(
         description = "Type of travel booking."
@@ -65,11 +293,6 @@ class CreateBooking(BaseModel):
         description = "Total booking cost, if known."
     )
 
-    currency: str = Field(
-            default = "EUR",
-            description = "ISO 4217 currency code for the cost (e.g. EUR, USD, GBP)."
-        )
-
     status: BookingStatus = Field(
         default = "planned",
         description = "Current booking status."
@@ -80,91 +303,70 @@ class CreateBooking(BaseModel):
         description = "Booking confirmation reference, if available."
     )
 
-class SearchAttractions(BaseModel):
-    destination: str = Field(
-        description = "City or location where attractions should be found."
-    )
+class GetBooking(BookingID):
+    pass
 
-    interests: list[str] = Field(
-        default_factory = list,
-        description = "User interests, such as museums, architecture or nature."
-    )
+class UpdateBooking(CurrencyFields, BookingID):
+    """ Fields to update in an existing booking. """
 
-    date: datetime.date | None = Field(
+    booking_type: BookingType | None = None
+    name: str | None = None
+    booking_date: datetime.date | None = None
+    cost: float | None = None
+    currency: str | None = None
+    status: BookingStatus | None = None
+    confirmation_number: str | None = None
+
+class ListBookings(BaseModel):
+    trip_id: str | None = Field(
         default = None,
-        description = "Date of the planned visit, if known."
+        description= "Filter bookings by trip. If omitted, retrieve bookings from all trips."
     )
 
-    budget: float | None = Field(
-        default = None,
-        description = "Maximum price per person, if specified"
+    booking_type: BookingType | None = None
+
+    status: BookingStatus | None = None
+
+
+class DeleteBooking(BookingID):
+    pass
+
+# SEARCH SCHEMAS
+
+class SearchDocuments(BaseModel):
+    query: str = Field(
+        description = "What information to look for in the traveller's documents."
     )
 
-    currency: str = Field(
-                default = "EUR",
-                description = "ISO 4217 currency code for the price per person (e.g. EUR, USD, GBP)."
-            )
-
-class SearchRestaurants(BaseModel):
-    
-    destination: str = Field(
-            description = "City or location where restaurants should be found."
-        )
-    
-    date: datetime.date | None = Field(
-            default = None,
-            description = "Date for the meal, if known."
-        )
-    
-    meal: Literal["breakfast", "lunch", "dinner"] | None = None
-
-    cuisine: list[str] = Field(default_factory = list, description = "Type of cuisine of the restaurant.")
-
+class SearchAttractions(CurrencyFields):
+    destination: str
+    interests: list[str] = Field(default_factory=list)
+    date: datetime.date | None = None
+    min_price_per_person: float | None = None
     max_price_per_person: float | None = None
-    
-    currency: str = Field(
-                    default = "EUR",
-                    description = "ISO 4217 currency code for the price per person (e.g. EUR, USD, GBP)."
-                )
-    
-def check_trip(trip: CreateTrip, today: datetime.date) -> list[str]:
-    """Validate the business rules for creating a trip."""
 
-    problems = []
 
-    if trip.end_date < trip.start_date:
-        problems.append("end date is before start date")
+class SearchRestaurants(CurrencyFields):
+    destination: str
+    date: datetime.date | None = None
+    meal: Literal["breakfast", "lunch", "dinner"] | None = None
+    cuisine: list[str] = Field(default_factory=list)
+    min_price_per_person: float | None = None
+    max_price_per_person: float | None = None
 
-    if trip.budget is not None and trip.budget <= 0:
-        problems.append("budget must be positive")
+# EXTRACTION SCHEMAS
 
-    if trip.travelers <= 0:
-        problems.append("number of travelers must be positive")
+class ExtractBooking(CurrencyFields):
+    booking_type: BookingType | None = None
+    name: str | None = None
+    booking_date: datetime.date | None = None
+    cost: float | None = None
+    currency: str | None = None
+    confirmation_number: str | None = None
 
-    if not pycountry.currencies.get(alpha_3 = trip.currency.upper()):
-        problems.append(f"invalid currency code: {trip.currency}")
+# WHAT CLAUDE SHOULD RETURN IN THE SEARCHES
 
-    if trip.start_date < today:
-        problems.append("trip start date is in the past")
-
-    return problems
-
-def check_booking(booking: CreateBooking) -> list[str]:
-    """Validate the business rules for creating a booking."""
-
-    problems = []
-
-    if booking.cost is not None and booking.cost < 0:
-        problems.append("booking cost cannot be negative")
-
-    if not booking.trip_id.strip():
-        problems.append("trip ID cannot be empty")
-
-    if not booking.name.strip():
-        problems.append("booking name cannot be empty")
-
-    if not pycountry.currencies.get(alpha_3 = booking.currency.upper()):
-            problems.append(f"invalid currency code: {booking.currency}")
-
-    return problems
-
+class EstimatedPrice(CurrencyFields):
+    min_price: float | None = None
+    max_price: float | None = None
+    per_person: bool = True
