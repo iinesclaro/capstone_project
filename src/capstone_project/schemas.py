@@ -1,3 +1,5 @@
+""" The argument models the model fills in. The shape is here, rules in verify.py: a bound in the schema forces the model's answer to fit, a rule in code refuses it. """
+
 import datetime
 from typing import Literal
 
@@ -148,6 +150,28 @@ class CostFields(CurrencyFields):
         description = "Whether the prices are per traveller."
     )
 
+class LocationFields(BaseModel):
+    """ Geographical information about a place. """
+
+    location: str | None = Field(
+        default = None,
+        description = "Address or name of the geographical location."
+    )
+
+    latitude: float | None = Field(
+        default = None,
+        ge = -90,
+        le = 90,
+        description = "Latitude of the location, between -90 and 90."
+    )
+
+    longitude: float | None = Field(
+        default = None,
+        ge = -180,
+        le = 180,
+        description = "Longitude of the location, between -180 and 180."
+    )
+
 # TRIP SCHEMAS
 
 class CreateTrip(CurrencyFields):
@@ -200,7 +224,7 @@ class DeleteTrip(TripID):
 
 # ITINERARY SCHEMAS
 
-class ItineraryItem(CostFields):
+class ItineraryItem(CostFields, LocationFields):
     """ Itinerary item. """
 
     title: str | None = None
@@ -219,8 +243,6 @@ class ItineraryItem(CostFields):
         description = "End time in HH:MM format, 24-hour clock."
     )
 
-    location: str | None = None
-
     cost_source: CostSource | None = Field(
         default = None,
         description = (
@@ -229,7 +251,7 @@ class ItineraryItem(CostFields):
             "and cost_high."
         )
     )
-
+    
     booking_id: str | None = Field(
         default = None,
         description = "ID of the associated booking, if applicable."
@@ -273,7 +295,7 @@ class UpdateItinerary(CurrencyFields, TripID):
 
 # BOOKING SCHEMAS
 
-class CreateBooking(CurrencyFields, TripID):
+class CreateBooking(CurrencyFields, TripID, LocationFields):
     """ Creates a Booking. """
 
     booking_type: BookingType = Field(
@@ -306,7 +328,7 @@ class CreateBooking(CurrencyFields, TripID):
 class GetBooking(BookingID):
     pass
 
-class UpdateBooking(CurrencyFields, BookingID):
+class UpdateBooking(CurrencyFields, BookingID, LocationFields):
     """ Fields to update in an existing booking. """
 
     booking_type: BookingType | None = None
@@ -320,7 +342,7 @@ class UpdateBooking(CurrencyFields, BookingID):
 class ListBookings(BaseModel):
     trip_id: str | None = Field(
         default = None,
-        description= "Filter bookings by trip. If omitted, retrieve bookings from all trips."
+        description = "Filter bookings by trip. If omitted, retrieve bookings from all trips."
     )
 
     booking_type: BookingType | None = None
@@ -356,7 +378,7 @@ class SearchRestaurants(CurrencyFields):
 
 # EXTRACTION SCHEMAS
 
-class ExtractBooking(CurrencyFields):
+class ExtractBooking(CurrencyFields, LocationFields):
     booking_type: BookingType | None = None
     name: str | None = None
     booking_date: datetime.date | None = None
@@ -370,3 +392,16 @@ class EstimatedPrice(CurrencyFields):
     min_price: float | None = None
     max_price: float | None = None
     per_person: bool = True
+
+class TravelInfo(BaseModel):
+    origin: str
+    destination: str
+    travel_mode: Literal[
+        "walking",
+        "public_transport",
+        "driving"
+    ]
+    duration_minutes: int
+    distance_km: float | None = None
+    source_url: str | None = None
+    checked_at: datetime.datetime

@@ -1,0 +1,188 @@
+""" The code checks and the budget arithmetic: dates, times, travel and costs, re-run after every change to a trip. """
+
+import datetime
+from typing import Any
+
+from capstone_project import config
+
+Item = dict[str, Any]
+Trip = dict[str, Any]
+Booking = dict[str, Any]
+Issue = dict[str, Any]
+TravelLeg = dict[str, Any]
+
+CATEGORIES = ("flights", "accommodation", "food", "transportation", "activities", "other")
+
+ITEM_CATEGORY = {
+    "restaurant": "food",
+    "transport": "transportation",
+    "activity": "activities",
+    "attraction": "activities",
+    "other": "other",
+}
+BOOKING_CATEGORY = {
+    "flight": "flights",
+    "accommodation": "accommodation",
+    "restaurant": "food",
+    "activity": "activities",
+}
+
+# since we do not want the model to invent unreasonable estimated prices, we implement these limits (this only applies to estimates, not user-supplied amounts)
+
+ESTIMATES_MAX_PER_PERSON = {
+    "restaurant": 250.0, 
+    "transport": 200.0, 
+    "activity": 400.0, 
+    "attraction": 150.0, 
+    "other": 300.0,
+}
+
+# DATE, TIME AND DISTANCE FUNCTIONS
+
+def minutes(clock: str) -> int:
+    """ 
+    'HH:MM' as minutes since midnight. Raises ValueError on anything else.
+
+    Parameters:
+    
+    """
+    parsed = datetime.datetime.strptime(clock, "%H:%M")
+    return parsed.hour * 60 + parsed.minute
+
+def travel_minutes(a: Item, b: Item, travel_legs: list[TravelLeg]) -> int | None:
+    """
+    Return the researched travel time between two itinerary items.
+    
+    Parameters:
+    a (Item): an Itinerary Item.
+    b (Item): another Itinerary Item.
+    travel_legs (list[TravelLeg]): travel leg connecting both items. 
+    """
+
+    leg = next(
+        (
+            leg for leg in travel_legs
+            if leg.get("from_item_id") == a["id"]
+            and leg.get("to_item_id") == b["id"]
+        ),
+        None
+    )
+
+    if leg is None:
+        return None
+
+    duration = leg.get("duration_minutes")
+
+    if not isinstance(duration, int) or isinstance(duration, bool) or duration < 0:
+        return None
+
+    return duration
+
+def item_cost(item: Item, trip: Trip) -> float:
+    """ What an item without a booking is counted at: the user's figure, or the middle of the
+    estimate's range; times the travellers when the figure is per person. """
+    if item.get("cost_source") == "user":
+        value = item.get("cost") or 0.0
+    else:
+        value = ((item.get("cost_low") or 0.0) + (item.get("cost_high") or 0.0)) / 2
+    people = trip.get("travellers") or 1
+    return round(value * (people if item.get("per_person") else 1), 2)
+
+
+def cost_lines(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[dict[str, Any]]:
+    """ Every cost in the plan as a line: its category, amount and whether it is committed
+    (a booking) or estimated (an item with no booking). """
+    lines: list[dict[str, Any]] = []
+    booked_ids = {b["id"] for b in bookings}
+    for b in bookings:
+        lines.append({"category": BOOKING_CATEGORY.get(b["type"], "other"),
+                      "amount": round(b.get("cost") or 0.0, 2), "status": "committed",
+                      "what": f"booking #{b['id']} {b['title']}"})
+    for i in items:
+        if i.get("booking_id") in booked_ids:
+            continue  # counted through its booking: never twice
+        amount = item_cost(i, trip)
+        if amount:
+            status = "committed" if i.get("cost_source") == "user" else "estimated"
+            lines.append({"category": ITEM_CATEGORY.get(i["kind"], "other"), "amount": amount,
+                          "status": status, "what": f"item #{i['id']} {i['title']}"})
+    return lines
+
+
+def budget_summary(trip: Trip, items: list[Item], bookings: list[Booking]) -> dict[str, Any]:
+    lines = cost_lines(trip, items, bookings)
+    by_category = {c: {"committed": 0.0, "estimated": 0.0} for c in CATEGORIES}
+    for line in lines:
+        by_category[line["category"]][line["status"]] += line["amount"]
+    committed = round(sum(v["committed"] for v in by_category.values()), 2)
+    estimated = round(sum(v["estimated"] for v in by_category.values()), 2)
+    budget = trip.get("budget")
+    total = round(committed + estimated, 2)
+    return {
+        "currency": trip.get("currency", config.DEFAULT_CURRENCY),
+        "by_category": {c: {k: round(x, 2) for k, x in v.items()} for c, v in by_category.items()},
+        "committed": committed,
+        "estimated": estimated,
+        "total": total,
+        "budget": budget,
+        "remaining": None if budget is None else round(budget - total, 2),
+        "over_budget": budget is not None and total > budget,
+    }
+
+
+def verify(
+    trip: Trip,
+    items: list[Item],
+    bookings: list[Booking],
+    travel_legs: list[TravelLeg]
+) -> list[Issue]:
+    """ 
+    Every issue in the plan as it stands. Run after each change and shown to the traveller.
+    
+    Parameters:
+
+    """
+    issues: list[Issue] = []
+
+    def issue(code: str, message: str, *ids: int) -> None:
+        issues.append({"code": code, "message": message, "items": list(ids)})
+
+    for item in items:
+        for text in item_problems(item, trip, bookings):
+            issue("invalid_item", f"#{item['id']} {item['title']}: {text}", item["id"])
+        try:
+            if item.get("opens") and minutes(item["start"]) < minutes(item["opens"]):
+                issue("before_opening", f"#{item['id']} {item['title']} starts {item['start']}, "
+                      f"opens {item['opens']}", item["id"])
+            if item.get("closes") and minutes(item["end"]) > minutes(item["closes"]):
+                issue("after_closing", f"#{item['id']} {item['title']} ends {item['end']}, "
+                      f"closes {item['closes']}", item["id"])
+        except ValueError:
+            pass
+    for b in bookings:
+        for text in booking_problems(b):
+            issue("invalid_booking", f"booking #{b['id']} {b['title']}: {text}")
+    days: dict[str, list[Item]] = {}
+    for item in items:
+        days.setdefault(str(item["day"]), []).append(item)
+    for day, rows in sorted(days.items()):
+        try:
+            rows = sorted(rows, key=lambda r: (minutes(r["start"]), minutes(r["end"])))
+        except ValueError:
+            continue
+        for a, b in zip(rows, rows[1:]):
+            gap = minutes(b["start"]) - minutes(a["end"])
+            if gap < 0:
+                issue("overlap", f"{day}: #{a['id']} {a['title']} overlaps #{b['id']} {b['title']}",
+                      a["id"], b["id"])
+                continue
+            need = travel_minutes(a, b, travel_legs)
+            if need is not None and gap < need:
+                issue("travel_too_tight",
+                      f"{day}: {gap} min between #{a['id']} and #{b['id']}, about {need} min of "
+                      "travel needed", a["id"], b["id"])
+    summary = budget_summary(trip, items, bookings)
+    if summary["over_budget"]:
+        issue("over_budget", f"total {summary['total']:.2f} {summary['currency']} is over the "
+              f"budget {summary['budget']:.2f}")
+    return issues
