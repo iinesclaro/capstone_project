@@ -100,11 +100,11 @@ def _loop(
     """
     
     if instruction is None:
-        intruction = prompts.INSTRUCTION.format(today = datetime.date.today()) # passes today's date
+        instruction = prompts.INSTRUCTION.format(today = datetime.date.today()) # passes today's date
     reply = model.send_text(prompts.USER_MESSAGE.format(text = message), previous_id, instruction)
 
     while True: # creates the agent loop
-        turn.last_id = turn.last_id
+        turn.last_id = turn.reply_id
         if not reply.calls: # checks whether the LLM requested any tools (empty if it did not)
             if reply.status == "completed" and reply.text: 
                 # if the response was completed successfully and contains text, we store the final answer
