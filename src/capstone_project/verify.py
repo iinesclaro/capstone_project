@@ -158,14 +158,18 @@ def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
     else:
         low, high = item.get("cost_low"), item.get("cost_high")
         if low is None or high is None:
-            if item.get("kind") != "other" or low is not None or high is not None:
-                found.append("an estimate is a range: give cost_low and cost_high")
+            found.append("an estimate is a range: give cost_low and cost_high")
         elif not 0 <= low <= high:
             found.append("cost_low must be between 0 and cost_high")
-        else:
+        elif item.get("kind") != "other":
             cap = ESTIMATES_MAX_PER_PERSON.get(item.get("kind", "other"), 300.0)
-            if high > cap * (1 if item.get("per_person") else (trip.get("travellers") or 1)):
-                found.append(f"an estimate for a {item.get('kind')} may not exceed {cap:.0f} per person")
+            max_cost = cap * (
+                1 if item.get("per_person") else (trip.get("travellers") or 1)
+            )
+            if high > max_cost:
+                found.append(
+                    f"an estimate for a {item.get('kind')} may not exceed {cap:.0f} per person"
+                )
     if item.get("booking_id") is not None and item["booking_id"] not in {b["id"] for b in bookings}:
         found.append(f"booking {item['booking_id']} does not exist in this trip")
     return found
