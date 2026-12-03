@@ -315,11 +315,6 @@ class CreateBooking(CurrencyFields, TripID, LocationFields):
         description = "Booking confirmation reference, if available."
     )
 
-    source_doc: str | None = Field(
-    default = None,
-    description = "ID of the source document containing the booking information, if applicable."
-)
-
 class GetBooking(BookingID):
     pass
 
@@ -332,7 +327,6 @@ class UpdateBooking(CurrencyFields, BookingID, LocationFields):
     cost: float | None = None
     currency: str | None = None
     confirmation_number: str | None = None
-    source_doc: str | None = None
 
 class ListBookings(BaseModel):
     trip_id: str | None = Field(
