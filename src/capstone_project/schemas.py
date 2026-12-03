@@ -26,11 +26,6 @@ BookingType = Literal[
     "other"
 ]
 
-BookingStatus = Literal[
-    "planned",
-    "confirmed"
-]
-
 CostSource = Literal[
     "estimated",
     "user"
@@ -315,15 +310,15 @@ class CreateBooking(CurrencyFields, TripID, LocationFields):
         description = "Total booking cost, if known."
     )
 
-    status: BookingStatus = Field(
-        default = "planned",
-        description = "Current booking status."
-    )
-
     confirmation_number: str | None = Field(
         default = None,
         description = "Booking confirmation reference, if available."
     )
+
+    source_doc: str | None = Field(
+    default = None,
+    description = "ID of the source document containing the booking information, if applicable."
+)
 
 class GetBooking(BookingID):
     pass
@@ -336,18 +331,15 @@ class UpdateBooking(CurrencyFields, BookingID, LocationFields):
     booking_date: datetime.date | None = None
     cost: float | None = None
     currency: str | None = None
-    status: BookingStatus | None = None
     confirmation_number: str | None = None
+    source_doc: str | None = None
 
 class ListBookings(BaseModel):
     trip_id: str | None = Field(
         default = None,
         description = "Filter bookings by trip. If omitted, retrieve bookings from all trips."
     )
-
     booking_type: BookingType | None = None
-
-    status: BookingStatus | None = None
 
 
 class DeleteBooking(BookingID):
