@@ -499,7 +499,6 @@ DECLARATIONS = [
     for name, (model, _, text) in TOOLS.items()
 ]
 
-
 def run_tool(name, arguments, ctx, confirm):
     """Run one call the model asked for. Every failure comes back as a result; nothing raises."""
     if name not in TOOLS:
