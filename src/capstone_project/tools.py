@@ -11,8 +11,8 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from voyager import tracing, verify
-from documents import DocumentIndex
+from capstone_project import tracing, verify
+from docs import DocumentIndex
 from schemas import (
     BookingId,
     CreateBooking,
@@ -27,7 +27,7 @@ from schemas import (
     UpdateItinerary,
     UpdateTrip,
 )
-from store import Repo
+from storage import Repo
 
 Result = dict[str, Any]
 Confirm = Callable[[str], bool | None]  # None: the user answers later
