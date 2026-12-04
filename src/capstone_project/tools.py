@@ -14,15 +14,14 @@ from pydantic import BaseModel, ValidationError
 from capstone_project import tracing, verify
 from docs import DocumentIndex
 from schemas import (
-    BookingId,
+    BookingID,
     CreateBooking,
-    CreateItinerary,
     CreateTrip,
     GetItinerary,
     ListBookings,
     NoArguments,
     SearchDocuments,
-    TripRef,
+    TripID,
     UpdateBooking,
     UpdateItinerary,
     UpdateTrip,
@@ -198,15 +197,6 @@ def get_itinerary(ctx, args):
         }
     return _plan(ctx, trip, args.itinerary_id)
 
-
-def create_itinerary(ctx, args):
-    trip, error = resolve(ctx, args)
-    if error or trip is None:
-        return error or {}
-    copy = trip["itinerary_id"] if args.copy_from_active else None
-    itinerary = ctx.repo.create_itinerary(trip["id"], args.name, copy)
-    trip = ctx.repo.trip(trip["id"]) or trip
-    return {"saved": True, "itinerary_id": itinerary["id"], **_plan(ctx, trip)}
 
 
 ITEM_FIELDS = (
@@ -399,7 +389,7 @@ def search_documents(ctx, args):
 
 TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {
     "create_trip": (CreateTrip, create_trip, "Create a trip, with its first itinerary."),
-    "get_trip": (TripRef, get_trip, "The trip's details and preferences, its itineraries."),
+    "get_trip": (TripID, get_trip, "The trip's details and preferences, its itineraries."),
     "list_trips": (NoArguments, list_trips, "All of the traveller's trips."),
     "update_trip": (
         UpdateTrip,
@@ -407,7 +397,7 @@ TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {
         "Change a trip's destination, dates, travellers, budget, currency or preferences.",
     ),
     "delete_trip": (
-        TripRef,
+        TripID,
         delete_trip,
         "Ask the user to delete a trip with its bookings and itineraries. "
         "The user answers outside this conversation.",
@@ -416,11 +406,6 @@ TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {
         GetItinerary,
         get_itinerary,
         "The itinerary (active by default): items with ids, bookings, budget and the checks the code ran.",
-    ),
-    "create_itinerary": (
-        CreateItinerary,
-        create_itinerary,
-        "Start another itinerary for a trip (an alternative plan) and make it the active one.",
     ),
     "update_itinerary": (
         UpdateItinerary,
@@ -433,22 +418,22 @@ TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {
         "Record a flight, accommodation, restaurant or activity booking the traveller has made. "
         "This does not book anything.",
     ),
-    "get_booking": (BookingId, get_booking, "One booking, by id."),
+    "get_booking": (BookingID, get_booking, "One booking, by id."),
     "list_bookings": (ListBookings, list_bookings, "A trip's bookings, optionally of one type."),
     "update_booking": (UpdateBooking, update_booking, "Change a recorded booking."),
     "delete_booking": (
-        BookingId,
+        BookingID,
         delete_booking,
         "Ask the user to delete a recorded booking. The user answers outside this conversation.",
     ),
     "budget_summary": (
-        TripRef,
+        TripID,
         budget_summary,
         "Budget, committed and estimated costs by category, and what remains.",
     ),
-    "calculate_trip_cost": (TripRef, calculate_trip_cost, "Total cost of the trip, line by line."),
+    "calculate_trip_cost": (TripID, calculate_trip_cost, "Total cost of the trip, line by line."),
     "calculate_budget_remaining": (
-        TripRef,
+        TripID,
         calculate_budget_remaining,
         "Budget minus total cost.",
     ),

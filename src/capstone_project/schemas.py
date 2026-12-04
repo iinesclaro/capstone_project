@@ -167,6 +167,9 @@ class LocationFields(BaseModel):
         description = "Longitude of the location, between -180 and 180."
     )
 
+class NoArguments():
+    pass
+
 # TRIP SCHEMAS
 
 class CreateTrip(CurrencyFields):
