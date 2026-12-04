@@ -5,7 +5,7 @@ from typing import Literal
 
 import pycountry
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # DEFINING OPTIONS 
 
@@ -116,6 +116,16 @@ class CurrencyFields(BaseModel):
         default = "EUR",
         description = "ISO 4217 currency code (e.g. EUR, USD, GBP)."
     )
+
+    @field_validator("currency") # run this whenever we are validating currency
+    @classmethod # this method belongs to the class
+    def validate_currency(cls, value):
+        value = value.upper() # converting the currency to uppercase to normalize it
+
+        if not pycountry.currencies.get(alpha_3 = value): # alpha_3 -> 3 letter code
+            raise ValueError(f"Invalid ISO 4217 currency code: {value}")
+
+        return value
 
 class CostFields(CurrencyFields):
     """ Cost information for an itinerary item. """
