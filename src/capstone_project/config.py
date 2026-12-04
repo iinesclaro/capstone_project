@@ -3,8 +3,7 @@
 Setting                       Values; default                   What it does
 PROVIDER                      google, anthropic; anthropic      the LLM API that answers
 MODEL                         a model name; MODELS below        the model asked
-GOOGLE_API_KEY                a key; none                       needed with google, and for the
-                                                                embeddings whatever PROVIDER says
+GOOGLE_API_KEY                a key; none                       needed with google
 ANTHROPIC_API_KEY             a key; none                       needed with anthropic
 DATA_DIR                      a path; data                      the JSON data file
 MONGODB_URI                   a connection string; none         set: the data lives in MongoDB
@@ -16,6 +15,7 @@ LANGFUSE_BASE_URL             a URL; https://cloud.langfuse.com the Langfuse reg
 LANGFUSE_TRACING_ENVIRONMENT  a name; default                   a tag on every trace, to filter
 TRACE_CONTENT                 true, false; false                true: traces hold what the user,
                                                                 the model and the tools wrote
+
 Set in code, below: EFFORT, MAX_ROUNDS, EMBED_MODEL, the limits.
 """
 
@@ -29,15 +29,17 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 PROVIDER = os.getenv("PROVIDER", "anthropic").strip().lower()
+
 if PROVIDER not in ("google", "anthropic"):
     raise ValueError(f"PROVIDER must be google or anthropic, not {PROVIDER!r}. Fix it in .env.")
+
 KEY_NAME = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}[PROVIDER]
 API_KEY = os.getenv(KEY_NAME)
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")  # the embeddings need it with either provider
+
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 MODELS = {"google": "gemini-3.5-flash-lite", "anthropic": "claude-haiku-5-5"}
 MODEL = os.getenv("MODEL", MODELS[PROVIDER])
-EMBED_MODEL = "gemini-embedding-2" # ????
-EMBED_DIMENSIONS = 768 # ?????
+
 EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 MAX_ROUNDS = 10  # tool rounds for one message
 DATA_DIR = ROOT / os.getenv("DATA_DIR", "data")

@@ -1,6 +1,4 @@
-"""AI access layer of the agent: only module that imports a provider SDK. 
-It defines the interface the loop uses, with one adapter per provider, make_model() and explain(). 
-Tests use a scripted Model instead of calling a real provider."""
+""" AI access layer of the agent: only module that imports a provider SDK. The interface the loop uses, one adapter per provider, make_model() and explain(). Tests use a scripted Model instead of calling a real provider. """
 
 import json
 import logging
@@ -14,7 +12,7 @@ from google import genai
 from google.genai import errors
 from google.genai import interactions as gi
 
-from expense_agent import config, tracing
+from capstone_project import config, tracing
 
 logger = logging.getLogger(__name__)
 

@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "anthropic>=2.3.0",
+    "google-genai>=3.7.0",
     "pycountry>=26.2.16",
     "pymongo>=4.20.2",
     "python-dotenv>=1.2.4",
