@@ -13,7 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from capstone_project import tracing, verify
 from docs import DocumentIndex
-from schemas import (
+from src.capstone_project.schemas import (
     BookingID,
     CreateBooking,
     CreateTrip,
@@ -26,7 +26,7 @@ from schemas import (
     UpdateItinerary,
     UpdateTrip,
 )
-from storage import Repo
+from src.capstone_project.storage import Repo
 
 Result = dict[str, Any]
 Confirm = Callable[[str], bool | None]  # None: the user answers later
