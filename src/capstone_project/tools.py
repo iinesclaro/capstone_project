@@ -170,9 +170,8 @@ def update_trip(context: Context, args: UpdateTrip) -> Result:
     changes = args.model_dump(
     mode = "json",
     exclude_none = True,
-    exclude = {
-        TRIP_REF_FIELDS
-    })
+    exclude = TRIP_REF_FIELDS
+    )
 
     if not changes:
         return {"error": "Nothing to change: give at least one field."}
