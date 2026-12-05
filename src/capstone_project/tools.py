@@ -60,8 +60,8 @@ def resolve(context, trip_ref):
     found = trips
     if trip_ref.trip_destination:
         found = [t for t in found if trip_ref.trip_destination.lower() in t["destination"].lower()]
-    if trip_ref.trip_date:
-        found = [t for t in found if t["start"] <= str(trip_ref.trip_date) <= t["end"]]
+    if trip_ref.start_date:
+        found = [t for t in found if t['start'] == str(trip_ref.start_date)]
     if not trips:
         return None, {"error": "The traveller has no trips yet. Use create_trip."}
     if len(found) == 1:
@@ -145,7 +145,7 @@ def update_trip(ctx, args):
     if error or trip is None:
         return error or {}
     changes = args.model_dump(
-        mode="json", exclude_none=True, exclude={"trip_id", "trip_destination", "trip_date"}
+        mode="json", exclude_none=True, exclude={"trip_id", "trip_destination", "start_date"}
     )
     if not changes:
         return {"error": "Nothing to change: give at least one field."}
@@ -273,7 +273,7 @@ def create_booking(ctx, args):
     trip, error = resolve(ctx, args)
     if error or trip is None:
         return error or {}
-    fields = args.model_dump(mode="json", exclude={"trip_id", "trip_destination", "trip_date"})
+    fields = args.model_dump(mode="json", exclude={"trip_id", "trip_destination", "start_date"})
     if reasons := _checks(ctx, fields):
         return _refusal(reasons)
     created = ctx.repo.add_booking(trip["id"], fields)
