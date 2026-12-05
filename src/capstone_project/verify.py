@@ -243,3 +243,13 @@ def verify(
         issue("over_budget", f"total {summary['total']:.2f} {summary['currency']} is over the "
               f"budget {summary['budget']:.2f}")
     return issues
+
+def _trip_problems(trip: Trip) -> list[str]:
+    found = []
+    if trip["end_date"] < trip["start_date"]:
+        found.append("end is before start")
+    if (trip.get("travellers") or 1) < 1:
+        found.append("travellers must be at least 1")
+    if trip.get("budget") is not None and trip["budget"] < 0:
+        found.append("the budget must not be negative")
+    return found
