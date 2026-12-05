@@ -1,5 +1,4 @@
-"""What the tests share. No test reaches the network: the model is scripted, the embedder is
-offline, and the traces stay in memory."""
+"""What the tests share. No test reaches the network: the model is scripted, and the traces stay in memory."""
 
 import os
 
@@ -8,7 +7,7 @@ from langfuse import Langfuse
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from capstone_project import config
-from capstone_project.documents import DocumentIndex, HashEmbedder
+from capstone_project.documents import DocumentIndex
 from capstone_project.storage import JsonDocStore, Repo
 from capstone_project.tools import Context
 
@@ -24,7 +23,7 @@ Flight TP1234 Porto - Lisbon, 2027-03-10 07:15. Fare 74,50 EUR."""
 
 
 class ScriptedModel:
-    """Stands in for GeminiModel or ClaudeModel: answers with the prepared replies, in order."""
+    """Stands in for ClaudeModel: answers with the prepared replies, in order."""
 
     def __init__(self, *replies):
         self.replies = list(replies)
@@ -52,7 +51,7 @@ def store(tmp_path):
 @pytest.fixture
 def ctx(store):
     """User u1 with a Lisbon trip (10-13 March 2027, 2 travellers, 600 EUR) and one document."""
-    context = Context(repo=Repo(store, "u1"), docs=DocumentIndex(store, "u1", HashEmbedder()))
+    context = Context(repo=Repo(store, "u1"), docs=DocumentIndex(store, "u1"))
     context.repo.create_trip({"destination": "Lisbon", "start": "2027-03-10", "end": "2027-03-13",
                               "travellers": 2, "budget": 600.0, "currency": "EUR",
                               "preferences": "food, walking"})
