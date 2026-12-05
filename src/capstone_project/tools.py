@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from capstone_project import tracing, verify
-from docs import DocumentIndex
+from documents import DocumentIndex
 from src.capstone_project.schemas import (
     BookingID,
     CreateBooking,
