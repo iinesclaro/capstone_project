@@ -10,7 +10,7 @@ from typing import Any
 import streamlit as st
 
 from capstone_project import agent, config, documents, llm, tools, tracing
-from voyager.context import make_context, plan_view
+# from capstone_project.context import make_context, plan_view
 from capstone_project.storage import DocStore, make_docstore
 from capstone_project.verify import CATEGORIES
 
