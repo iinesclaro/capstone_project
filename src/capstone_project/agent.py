@@ -100,7 +100,9 @@ def _loop(
     """
     
     if instruction is None:
-        instruction = prompts.INSTRUCTION.format(today = datetime.date.today()) # passes today's date
+        instruction = prompts.INSTRUCTION.format(
+            today = datetime.date.today(),
+            research = prompts.RESEARCH_ON)
     reply = model.send_text(prompts.USER_MESSAGE.format(text = message), previous_id, instruction)
 
     while True: # creates the agent loop
