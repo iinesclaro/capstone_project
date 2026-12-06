@@ -143,9 +143,12 @@ def test_the_loop_runs_the_calls_and_returns_the_answer(script, ctx):
 
     assert turn.reply == "Added lunch and calculated your budget."
     assert len(turn.log) == 2
-
     trip = ctx.repo.trips()[0]
-    items = ctx.repo.items(trip["itinerary_id"])
+    print("TOOL LOG:", turn.log)
+    print("TRIPS:", ctx.repo.trips())
+    print("ITEMS:", ctx.repo.items(trip["id"]))
+
+    items = ctx.repo.items(trip["id"])
 
     assert items[0]["title"] == "Lunch"
 
