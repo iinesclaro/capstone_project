@@ -53,7 +53,7 @@ def test_one_bad_operation_saves_none_of_them(ctx):
     bad = {**good, "day": "2027-04-01"}
     result = run(ctx, "update_itinerary", {"operations": [good, bad]})
     assert result["saved"] is False and "operation 2" in result["problems"][0]
-    assert ctx.repo.items(ctx.repo.trips()[0]["itinerary_id"]) == []
+    assert ctx.repo.items(ctx.repo.trips()[0]["id"]) == []
 
 
 def test_an_overlap_is_saved_but_reported(ctx):
