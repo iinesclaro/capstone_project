@@ -5,11 +5,11 @@ from typing import Literal
 
 import pycountry
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # DEFINING OPTIONS 
 
-ItemType = Literal[
+ItemKind = Literal[
     "activity",
     "attraction",
     "restaurant",
@@ -35,7 +35,7 @@ COST_RULES = """ How the price of the item is calculated. If cost_source = 'user
 
 # DEFINING SHARED SCHEMAS
 
-class TripID(BaseModel):
+class TripRef(BaseModel):
     """ Identifies an existing trip. """
 
     trip_id: str | None = Field(
@@ -43,72 +43,21 @@ class TripID(BaseModel):
         description = "ID of the trip, if known."
     )
 
-    destination: str | None = Field(
+    trip_ref_destination: str | None = Field(
         default = None,
         description = "Destination of the trip, if its ID is unknown."
     )
 
-    start_date: datetime.date | None = Field(
+    trip_ref_start_date: datetime.date | None = Field(
         default = None,
         description = "Start date of the trip, if needed to distinguish between trips."
     )
 
-
 class BookingID(BaseModel):
     """ Identifies an existing booking. """
 
-    booking_id: str | None = Field(
-        default = None,
-        description = "ID of the booking, if known."
-    )
-
-    trip_id: str | None = Field(
-        default = None,
-        description = "ID of the trip associated with the booking, if known."
-    )
-
-    name: str | None = Field(
-        default = None,
-        description = "Name of the airline, hotel, restaurant, activity, etc."
-    )
-
-    booking_date: datetime.date | None = Field(
-        default = None,
-        description = "Date of the booking, if needed to distinguish between bookings."
-    )
-
-    booking_type: BookingType | None = Field(
-        default = None,
-        description = "Type of booking, if known."
-    )
-
-class ItemID(BaseModel):
-    """ Identifies an existing itinerary item. """
-
-    item_id: str | None = Field(
-        default = None,
-        description = "ID of the itinerary item, if known."
-    )
-
-    trip_id: str | None = Field(
-        default = None,
-        description = "ID of the trip containing the item, if known."
-    )
-
-    title: str | None = Field(
-        default = None,
-        description = "Name or description of the itinerary item."
-    )
-
-    day: datetime.date | None = Field(
-        default = None,
-        description = "Date of the itinerary item, if needed to distinguish between items."
-    )
-
-    item_type: ItemType | None = Field(
-        default = None,
-        description = "Type of itinerary item, if known."
-    )
+    booking_id: int = Field(
+        description = "The ID of the booking, as returned by list_bookings")
 
 
 class CurrencyFields(BaseModel):
@@ -117,75 +66,69 @@ class CurrencyFields(BaseModel):
         description = "ISO 4217 currency code (e.g. EUR, USD, GBP)."
     )
 
-    @field_validator("currency") # run this whenever we are validating currency
-    @classmethod # this method belongs to the class
-    def validate_currency(cls, value):
-        value = value.upper() # converting the currency to uppercase to normalize it
-
-        if not pycountry.currencies.get(alpha_3 = value): # alpha_3 -> 3 letter code
+    @field_validator("currency")
+    @classmethod
+    def validate_currency(cls, value: str | None) -> str | None:
+        if value is None:  # only UpdateTrip allows None: nothing to check
+            return None
+        value = value.upper()
+        if not pycountry.currencies.get(alpha_3=value):
             raise ValueError(f"Invalid ISO 4217 currency code: {value}")
-
         return value
-
-class CostFields(CurrencyFields):
-    """ Cost information for an itinerary item. """
-
-    cost_source: CostSource | None = Field(
-        default = None,
-        description = COST_RULES
-    )
-
-    cost: float | None = Field(
-        default = None,
-        description = "Exact cost provided by the user."
-    )
-
-    cost_low: float | None = Field(
-        default = None,
-        description = "Minimum estimated price."
-    )
-
-    cost_high: float | None = Field(
-        default = None,
-        description = "Maximum estimated price."
-    )
-
-    per_person: bool | None = Field(
-        default = None,
-        description = "Whether the prices are per traveller."
-    )
-
+    
 class LocationFields(BaseModel):
-    """ Geographical information about a place. """
+    """ Where a place is. """
 
     location: str | None = Field(
         default = None,
         description = "Address or name of the geographical location."
     )
 
-    latitude: float | None = Field(
+    lat: float | None = Field(
         default = None,
         ge = -90,
         le = 90,
         description = "Latitude of the location, between -90 and 90."
     )
 
-    longitude: float | None = Field(
+    lon: float | None = Field(
         default = None,
         ge = -180,
         le = 180,
         description = "Longitude of the location, between -180 and 180."
     )
 
-class NoArguments():
+    @field_validator("location")
+    @classmethod
+    def validate_location(cls, value: str | None) -> str | None:
+        if value is not None:
+            value = value.strip()
+            if not value:
+                raise ValueError("Location cannot be empty.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_coordinates(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
+
+class NoArguments(BaseModel):
     pass
+
+class ReadDocument(BaseModel):
+    name: str | None = Field(
+        None, description = "The document's name; leave out to list them all")
+
 
 # TRIP SCHEMAS
 
 class CreateTrip(CurrencyFields):
-    """ Creates a Trip. """
+    """ Creates a Trip and its itinerary. """
 
-    destination: str = Field(
+    trip_destination: str = Field(
         description = "City the user wants to visit.")
     
     start_date : datetime.date = Field(
@@ -198,7 +141,7 @@ class CreateTrip(CurrencyFields):
         default = None, 
         description = "Total budget for the trip, if specified.")
 
-    travelers: int = Field(
+    travellers: int = Field(
         default = 1,
         description = "Number of people travelling."
     )
@@ -207,200 +150,98 @@ class CreateTrip(CurrencyFields):
         default = None,
         description = "Interests and preferences, in a sentence.")
 
-class GetTrip(TripID):
-    pass
-
-class UpdateTrip(CurrencyFields, TripID):
+class UpdateTrip(CurrencyFields, TripRef):
     """ Fields to update in an existing trip. """
 
-    destination: str | None = None
+    trip_destination: str | None = None
     start_date: datetime.date | None = None
     end_date: datetime.date | None = None
     budget: float | None = None
+    travellers: int | None = None
     currency: str | None = None
-    travelers: int | None = None
     preferences: str | None = None
 
-class ListTrips(BaseModel):
-    destination: str | None = Field(
-        default = None,
-        description = "Filter trips by destination, if specified."
-    )
-
-class DeleteTrip(TripID):
-    pass
 
 # ITINERARY SCHEMAS
 
-class ItineraryItem(CostFields, LocationFields):
-    """ Itinerary item. """
+class Operation(LocationFields):
 
-    title: str | None = None
+    """ One change to the active itinerary: add an item, modify one by id, or remove one by id. """
 
-    item_type: ItemType | None = None
-
+    op: Literal["add", "modify", "remove"]
+    id: int | None = Field(None, description = "The item's id: needed to modify or remove")
+    title: str | None = Field(None, description = "What it is, in a few words")
+    kind: ItemKind | None = None
     day: datetime.date | None = None
-
-    start_time: str | None = Field(
-        default = None,
-        description = "Start time in HH:MM format, 24-hour clock."
+    start: str | None = Field(None, description = "Start time, HH:MM, 24 hours")
+    end: str | None = Field(None, description = "End time, HH:MM, 24 hours")
+    opens: str | None = Field(None, description = "Opening time that day, HH:MM, if known")
+    closes: str | None = Field(None, description = "Closing time that day, HH:MM, if known")
+    cost_source: CostSource | None = Field(None, description = COST_RULES)
+    cost: float | None = Field(None, description = "The traveller's own figure (cost_source 'user')")
+    cost_low: float | None = None
+    cost_high: float | None = None
+    per_person: bool | None = None
+    booking_id: int | None = Field(None, description = "The booking this item is, if it has one")
+    travel_minutes_from_previous: int | None = Field(
+    default = None,
+    ge = 0,
+    description = (
+        "Estimated travel time in minutes from the preceding itinerary "
+        "item on the same day. None for the first item of the day."
     )
-
-    end_time: str | None = Field(
-        default = None,
-        description = "End time in HH:MM format, 24-hour clock."
-    )
-
-    cost_source: CostSource | None = Field(
-        default = None,
-        description = (
-            "Whether the cost was supplied by the user or estimated. "
-            "User-provided costs use cost. Estimated costs use cost_low "
-            "and cost_high."
-        )
-    )
-    
-    booking_id: str | None = Field(
-        default = None,
-        description = "ID of the associated booking, if applicable."
-    )
-
+)
     notes: str | None = None
 
-
-class AddItem(ItineraryItem):
-    title: str
-    item_type: ItemType
-    day: datetime.date
-
-
-class ModifyItem(ItineraryItem, ItemID):
-    pass
-
-
-class RemoveItem(ItemID):
-    pass
-
-class GetItinerary(TripID):
-    pass
-
-
-class UpdateItinerary(CurrencyFields, TripID):
-    add: list[AddItem] = Field(
-        default_factory = list,
-        description = "Items to add to the itinerary."
-    )
-
-    modify: list[ModifyItem] = Field(
-        default_factory = list,
-        description = "Existing items to modify."
-    )
-
-    remove: list[RemoveItem] = Field(
-        default_factory = list,
-        description = "Existing items to remove."
+class UpdateItinerary(TripRef):
+    operations: list[Operation] = Field(
+        description = "The changes, applied together or not at all."
     )
 
 # BOOKING SCHEMAS
 
-class CreateBooking(CurrencyFields, TripID, LocationFields):
-    """ Creates a Booking. """
+class CreateBooking(TripRef, LocationFields):
+    """ Records a booking the traveller has made. It does not book anything. """
 
-    booking_type: BookingType = Field(
+    type: BookingType = Field(
         description = "Type of travel booking."
     )
 
-    name: str = Field(
+    title: str = Field(
         description = "Name of the airline, hotel, restaurant, activity, etc."
     )
 
-    booking_date: datetime.date = Field(
-        description = "Date of the booking or scheduled activity."
-    )
+    start_date: datetime.date = Field(
+        description = "Check-in, departure or reservation date")
+    
+    end_date: datetime.date | None = Field(
+        default = None, 
+        description = "Check-out or arrival date, if any")
+    
+    cost: float = Field(description = "The price paid, from the document or from the traveller")
 
-    cost: float | None = Field(
-        default = None,
-        description = "Total booking cost, if known."
-    )
+    reference: str | None = Field(None, description = "Confirmation number")
 
-    confirmation_number: str | None = Field(
-        default = None,
-        description = "Booking confirmation reference, if available."
-    )
+    source_doc: str | None = Field(None, description = "The uploaded document the booking is from")
 
-class GetBooking(BookingID):
-    pass
+    notes: str | None = None
 
-class UpdateBooking(CurrencyFields, BookingID, LocationFields):
+
+class UpdateBooking(BookingID, LocationFields):
     """ Fields to update in an existing booking. """
 
-    booking_type: BookingType | None = None
-    name: str | None = None
-    booking_date: datetime.date | None = None
+    title: str | None = None
+    start_date: datetime.date | None = None
+    end_date: datetime.date | None = None
     cost: float | None = None
-    currency: str | None = None
-    confirmation_number: str | None = None
+    reference: str | None = None
+    source_doc: str | None = None
+    notes: str | None = None
 
-class ListBookings(BaseModel):
-    trip_id: str | None = Field(
+
+class ListBookings(TripRef):
+    type: BookingType | None = Field(
         default = None,
-        description = "Filter bookings by trip. If omitted, retrieve bookings from all trips."
-    )
-    booking_type: BookingType | None = None
-
-
-class DeleteBooking(BookingID):
-    pass
-
-# SEARCH SCHEMAS
-
-class SearchDocuments(BaseModel):
-    query: str = Field(
-        description = "What information to look for in the traveller's documents."
+        description = "Filter bookings by type, if specified."
     )
 
-class SearchAttractions(CurrencyFields):
-    destination: str
-    interests: list[str] = Field(default_factory=list)
-    date: datetime.date | None = None
-    min_price_per_person: float | None = None
-    max_price_per_person: float | None = None
-
-
-class SearchRestaurants(CurrencyFields):
-    destination: str
-    date: datetime.date | None = None
-    meal: Literal["breakfast", "lunch", "dinner"] | None = None
-    cuisine: list[str] = Field(default_factory=list)
-    min_price_per_person: float | None = None
-    max_price_per_person: float | None = None
-
-# EXTRACTION SCHEMAS
-
-class ExtractBooking(CurrencyFields, LocationFields):
-    booking_type: BookingType | None = None
-    name: str | None = None
-    booking_date: datetime.date | None = None
-    cost: float | None = None
-    currency: str | None = None
-    confirmation_number: str | None = None
-
-# WHAT CLAUDE SHOULD RETURN IN THE SEARCHES
-
-class EstimatedPrice(CurrencyFields):
-    min_price: float | None = None
-    max_price: float | None = None
-    per_person: bool = True
-
-class TravelInfo(BaseModel):
-    origin: str
-    destination: str
-    travel_mode: Literal[
-        "walking",
-        "public_transport",
-        "driving"
-    ]
-    duration_minutes: int
-    distance_km: float | None = None
-    source_url: str | None = None
-    checked_at: datetime.datetime

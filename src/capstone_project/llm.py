@@ -227,5 +227,5 @@ def explain(error: Exception) -> str:
     if status >= 500:
         return f"The API is having problems ({status}). Try again shortly."
     if status == 402:
-        return "Tjhe API key has no credits left. Trying again will not help."
+        return "The API key has no credits left. Trying again will not help."
     return f"The API rejected the request ({status}): {str(error)[:200]}"
