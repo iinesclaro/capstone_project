@@ -114,12 +114,12 @@ def test_deleting_a_booking_asks_first(ctx):
 
 
 def test_the_model_cannot_reach_another_users_trip(ctx, store):
-    from capstone_project.documents import Documents
+    from capstone_project.documents import DocumentIndex
     from capstone_project.storage import Repo
 
-    other = tools.Context(Repo(store, "u2"), Documents(store, "u2"))
-    assert "no trips yet" in run(other, "get_trip", {"trip_id": 1})["error"].lower() or run(
-        other, "get_trip", {"trip_id": 1})["error"].startswith("No trip")
+    other = tools.Context(Repo(store, "u2"), DocumentIndex(store, "u2"))
+    assert "no trips yet" in run(other, "get_trip", {"trip_id": '1'})["error"].lower() or run(
+        other, "get_trip", {"trip_id": '1'})["error"].startswith("No trip")
     assert run(other, "get_booking", {"booking_id": 1})["error"].startswith("No booking")
 
 
