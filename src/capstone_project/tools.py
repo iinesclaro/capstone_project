@@ -226,7 +226,8 @@ ITEM_FIELDS = (
     "cost_low", 
     "cost_high", 
     "per_person", 
-    "booking_id", 
+    "booking_id",
+    "travel_minutes_from_previous",
     "notes"
 )
 

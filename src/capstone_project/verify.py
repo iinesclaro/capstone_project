@@ -9,7 +9,6 @@ Item = dict[str, Any]
 Trip = dict[str, Any]
 Booking = dict[str, Any]
 Issue = dict[str, Any]
-TravelLeg = dict[str, Any]
 
 CATEGORIES = ("flights", "accommodation", "food", "transportation", "activities", "other")
 
@@ -20,11 +19,14 @@ ITEM_CATEGORY = {
     "attraction": "activities",
     "other": "other",
 }
+
 BOOKING_CATEGORY = {
     "flight": "flights",
     "accommodation": "accommodation",
     "restaurant": "food",
     "activity": "activities",
+    "transport": "transportation",
+    "other": "other"
 }
 
 # since we do not want the model to invent unreasonable estimated prices, we implement these limits (this only applies to estimates, not user-supplied amounts)
@@ -34,7 +36,7 @@ ESTIMATES_MAX_PER_PERSON = {
     "transport": 200.0, 
     "activity": 400.0, 
     "attraction": 150.0, 
-    "other": 300.0,
+    "other": 300.0
 }
 
 # DATE, TIME AND DISTANCE FUNCTIONS
@@ -134,8 +136,8 @@ def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
     found: list[str] = []
     try:
         day = datetime.date.fromisoformat(str(item["day"]))
-        if not trip["start"] <= str(day) <= trip["end"]:
-            found.append(f"day {day} is outside the trip ({trip['start']} to {trip['end']})")
+        if not trip["start_date"] <= str(day) <= trip["end_date"]:
+            found.append(f"day {day} is outside the trip ({trip['start_date']} to {trip['end_date']})")
     except (KeyError, ValueError):
         found.append("day is not a date")
     try:
@@ -161,7 +163,7 @@ def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
             found.append("an estimate is a range: give cost_low and cost_high")
         elif not 0 <= low <= high:
             found.append("cost_low must be between 0 and cost_high")
-        elif item.get("kind") != "other":
+        else:
             cap = ESTIMATES_MAX_PER_PERSON.get(item.get("kind", "other"), 300.0)
             max_cost = cap * (
                 1 if item.get("per_person") else (trip.get("travellers") or 1)
@@ -179,8 +181,8 @@ def booking_problems(booking: Booking) -> list[str]:
     if (booking.get("cost") or 0) < 0 or (booking.get("cost") or 0) > config.MAX_ITEM_COST * 4:
         found.append("cost is negative or implausibly large")
     try:
-        start = datetime.date.fromisoformat(str(booking["start"]))
-        end = datetime.date.fromisoformat(str(booking.get("end") or booking["start"]))
+        start = datetime.date.fromisoformat(str(booking["start_date"]))
+        end = datetime.date.fromisoformat(str(booking.get("end_date") or booking["start_date"]))
         if end < start:
             found.append("end is before start")
     except (KeyError, ValueError):
@@ -190,8 +192,7 @@ def booking_problems(booking: Booking) -> list[str]:
 def verify(
     trip: Trip,
     items: list[Item],
-    bookings: list[Booking],
-    travel_legs: list[TravelLeg]
+    bookings: list[Booking]
 ) -> list[Issue]:
     """ 
     Every issue in the plan as it stands. Run after each change and shown to the traveller.
@@ -233,7 +234,7 @@ def verify(
                 issue("overlap", f"{day}: #{a['id']} {a['title']} overlaps #{b['id']} {b['title']}",
                       a["id"], b["id"])
                 continue
-            need = travel_minutes(a, b, travel_legs)
+            need = b.get("travel_minutes_from_previous")
             if need is not None and gap < need:
                 issue("travel_too_tight",
                       f"{day}: {gap} min between #{a['id']} and #{b['id']}, about {need} min of "

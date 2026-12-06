@@ -183,6 +183,14 @@ class Operation(LocationFields):
     cost_high: float | None = None
     per_person: bool | None = None
     booking_id: int | None = Field(None, description = "The booking this item is, if it has one")
+    travel_minutes_from_previous: int | None = Field(
+    default = None,
+    ge = 0,
+    description = (
+        "Estimated travel time in minutes from the preceding itinerary "
+        "item on the same day. None for the first item of the day."
+    )
+)
     notes: str | None = None
 
 class UpdateItinerary(TripRef):
