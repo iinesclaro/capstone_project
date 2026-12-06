@@ -163,7 +163,7 @@ class Repo:
     def create_trip(self, fields: Doc) -> tuple[Doc, Doc]:
         """ A trip and its itinerary: a trip never exists without one. """
         
-        trip = self.store.insert("trips", {"user_id": self.user_id})
+        trip = self.store.insert("trips", {"user_id": self.user_id, **fields})
         itinerary = self.store.insert(
             "itineraries", {"user_id": self.user_id, "trip_id": trip["id"], "name": "Itinerary"}
         )
