@@ -423,6 +423,7 @@ def read_document(context: Context, args: ReadDocument) -> Result:
         return {"documents": names} if names else {"documents": [], "note": "No documents uploaded."}
     if args.name not in names:
         return {"error": f"No document called {args.name}.", "documents": names}
+    content = context.docs.text(args.name)
     return {"name": args.name, "content": context.docs.read(args.name)}
 
 
