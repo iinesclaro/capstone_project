@@ -188,11 +188,13 @@ def delete_trip(context: Context, args: TripRef, confirm: Confirm) -> Result:
         return error or {}
     itinerary = context.repo.itinerary(trip["id"])
     n_items = len(context.repo.items(itinerary["id"])) if itinerary else 0
+    dest = trip.get("trip_destination") or trip.get("destination") or "unknown"
     question = (
-        f"Delete the trip to {trip['trip_destination']} ({trip['start_date']} to "
+        f"Delete the trip to {dest} ({trip['start_date']} to "
         f"{trip['end_date']}) with its {len(context.repo.bookings(trip['id']))} booking(s) and "
         f"its itinerary of {n_items} item(s)? This cannot be undone."
     )
+    
     approved = confirm(question)
     tracing.confirmation(question, approved)
     if approved is None:
@@ -424,7 +426,7 @@ def read_document(context: Context, args: ReadDocument) -> Result:
     if args.name not in names:
         return {"error": f"No document called {args.name}.", "documents": names}
     content = context.docs.text(args.name)
-    return {"name": args.name, "content": context.docs.read(args.name)}
+    return {"name": args.name, "content": content or ""}
 
 
 TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {

@@ -1,0 +1,130 @@
+"""The tools' contracts: what run_tool() returns, and what it leaves in the data."""
+
+from capstone_project import tools
+
+
+def no(question):
+    return False
+
+
+def run(ctx, name, arguments, confirm=no):
+    return tools.run_tool(name, arguments, ctx, confirm)
+
+
+def add(ctx, **fields):
+    item = {"op": "add", "title": "Lunch", "kind": "restaurant", "day": "2027-03-11",
+            "start": "12:30", "end": "13:30", "cost_source": "estimated", "cost_low": 15,
+            "cost_high": 25, "per_person": True, **fields}
+    return run(ctx, "update_itinerary", {"operations": [item]})
+
+
+HOTEL = {"type": "accommodation", "title": "Hotel Alfama Boutique", "start_date": "2027-03-10",
+         "end_date": "2027-03-13", "cost": 389, "source_doc": "hotel.txt"}
+
+
+def test_an_unknown_tool_and_invalid_arguments_are_error_results(ctx):
+    assert run(ctx, "book_flight", {})["error"].startswith("There is no tool called book_flight.")
+    assert run(ctx, "create_booking", {**HOTEL, "type": "spa"})["error"].startswith("Invalid type")
+
+
+def test_the_only_trip_is_found_without_naming_it(ctx):
+    res = run(ctx, "get_trip", {})
+    print("\nDEBUG GET_TRIP:", res)
+    assert run(ctx, "get_trip", {})["trip"]["destination"] == "Lisbon"
+
+
+def test_with_two_trips_the_agent_must_say_which(ctx):
+    run(ctx, "create_trip", {"trip_destination": "Rome", "start_date": "2027-08-01", "end_date": "2027-08-07"})
+    ambiguous = run(ctx, "get_itinerary", {})
+    assert "Ask the traveller which trip" in ambiguous["error"] and len(ambiguous["trips"]) == 2
+    assert run(ctx, "get_trip", {"trip_ref_destination": "rome"})["trip"]["trip_destination"] == "Rome"
+    assert run(ctx, "get_trip", {"trip_ref_start_date": "2027-03-10"})["trip"]["destination"] == "Lisbon"
+
+
+def test_items_are_added_and_the_checks_and_budget_come_back_with_them(ctx):
+    result = add(ctx)
+    assert result["saved"] is True and result["added_ids"] == [1]
+    assert result["issues"] == [] and result["budget"]["estimated"] == 40.0  # 20 x 2 travellers
+
+
+def test_one_bad_operation_saves_none_of_them(ctx):
+    good = {"op": "add", "title": "Museum", "kind": "attraction", "day": "2027-03-11",
+            "start": "10:00", "end": "11:00", "cost_low": 5, "cost_high": 10}
+    bad = {**good, "day": "2027-04-01"}
+    result = run(ctx, "update_itinerary", {"operations": [good, bad]})
+    assert result["saved"] is False and "operation 2" in result["problems"][0]
+    assert ctx.repo.items(ctx.repo.trips()[0]["id"]) == []
+
+
+def test_an_overlap_is_saved_but_reported(ctx):
+    add(ctx)
+    result = add(ctx, title="Museum", kind="attraction", start="13:00", end="15:00")
+    assert [i["code"] for i in result["issues"]] == ["overlap"]
+
+
+def test_modifying_and_removing_items(ctx):
+    add(ctx)
+    moved = run(ctx, "update_itinerary", {"operations": [{"op": "modify", "id": 1, "start": "13:00",
+                                                          "end": "14:00"}]})
+    assert moved["items"][0]["start"] == "13:00"
+    gone = run(ctx, "update_itinerary", {"operations": [{"op": "remove", "id": 1}]})
+    assert gone["items"] == []
+    assert run(ctx, "update_itinerary", {"operations": [{"op": "remove", "id": 9}]})["saved"] is False
+
+
+def test_a_booked_price_is_saved_only_if_the_document_has_it(ctx):
+    result = run(ctx, "create_booking", HOTEL)
+    assert result.get("saved") is True and result["booking"]["cost"] == 389
+    wrong = run(ctx, "create_booking", {**HOTEL, "cost": 250})
+    assert wrong["saved"] is False
+    assert wrong["problems"] == ["hotel.txt does not contain the amount 250.00"]
+    assert len(ctx.repo.bookings(1)) == 1
+
+
+def test_a_booking_takes_priority_over_an_estimate_for_the_same_item(ctx):
+    booking_id = run(ctx, "create_booking", HOTEL)["booking"]["id"]
+    add(ctx, title="Hotel stay", kind="other", cost_low=None, cost_high=None, booking_id=booking_id)
+    cost = run(ctx, "calculate_trip_cost", {})
+    assert cost["total"] == 389.0 and cost["committed"] == 389.0
+
+
+def test_budget_tools_do_the_arithmetic_in_code(ctx):
+    run(ctx, "create_booking", HOTEL)
+    remaining = run(ctx, "calculate_budget_remaining", {})
+    assert (remaining["budget"], remaining["total"], remaining["remaining"]) == (600.0, 389.0, 211.0)
+    assert run(ctx, "budget_summary", {})["by_category"]["accommodation"]["committed"] == 389.0
+
+
+def test_a_declined_deletion_changes_nothing_and_a_yes_deletes(ctx):
+    declined = run(ctx, "delete_trip", {})
+    assert declined["deleted"] is False and ctx.repo.trips()
+    questions = []
+
+    def yes(question):
+        questions.append(question)
+        return True
+
+    run(ctx, "delete_trip", {}, yes)
+    assert questions[0].startswith("Delete the trip to Lisbon") and ctx.repo.trips() == []
+
+
+def test_deleting_a_booking_asks_first(ctx):
+    run(ctx, "create_booking", HOTEL)
+    assert run(ctx, "delete_booking", {"booking_id": 1})["deleted"] is False
+    assert run(ctx, "delete_booking", {"booking_id": 1}, lambda q: True)["deleted"]["id"] == 1
+
+
+def test_the_model_cannot_reach_another_users_trip(ctx, store):
+    from capstone_project.documents import DocumentIndex
+    from capstone_project.storage import Repo
+
+    other = tools.Context(Repo(store, "u2"), DocumentIndex(store, "u2"))
+    assert "no trips yet" in run(other, "get_trip", {"trip_id": '1'})["error"].lower() or run(
+        other, "get_trip", {"trip_id": '1'})["error"].startswith("No trip")
+    assert run(other, "get_booking", {"booking_id": 1})["error"].startswith("No booking")
+
+
+def test_read_document_lists_the_documents_or_reads_one_in_full(ctx):
+    assert run(ctx, "read_document", {})["documents"] == ["hotel.txt"]
+    assert "389.00" in run(ctx, "read_document", {"name": "hotel.txt"})["content"]
+    assert run(ctx, "read_document", {"name": "nope.txt"})["error"].startswith("No document")
