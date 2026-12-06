@@ -52,7 +52,7 @@ def store(tmp_path):
 def ctx(store):
     """User u1 with a Lisbon trip (10-13 March 2027, 2 travellers, 600 EUR) and one document."""
     context = Context(repo=Repo(store, "u1"), docs=DocumentIndex(store, "u1"))
-    context.repo.create_trip({"destination": "Lisbon", "start": "2027-03-10", "end": "2027-03-13",
+    context.repo.create_trip({"destination": "Lisbon", "start_date": "2027-03-10", "end_date": "2027-03-13",
                               "travellers": 2, "budget": 600.0, "currency": "EUR",
                               "preferences": "food, walking"})
     context.docs.add("hotel.txt", BOOKING_DOC)
