@@ -34,11 +34,11 @@ def test_the_only_trip_is_found_without_naming_it(ctx):
 
 
 def test_with_two_trips_the_agent_must_say_which(ctx):
-    run(ctx, "create_trip", {"destination": "Rome", "start": "2027-08-01", "end": "2027-08-07"})
+    run(ctx, "create_trip", {"trip_destination": "Rome", "start_date": "2027-08-01", "end_date": "2027-08-07"})
     ambiguous = run(ctx, "get_itinerary", {})
     assert "Ask the traveller which trip" in ambiguous["error"] and len(ambiguous["trips"]) == 2
-    assert run(ctx, "get_trip", {"trip_destination": "rome"})["trip"]["destination"] == "Rome"
-    assert run(ctx, "get_trip", {"trip_date": "2027-03-11"})["trip"]["destination"] == "Lisbon"
+    assert run(ctx, "get_trip", {"trip_ref_destination": "rome"})["trip"]["trip_destination"] == "Rome"
+    assert run(ctx, "get_trip", {"trip_ref_start_date": "2027-03-10"})["trip"]["destination"] == "Lisbon"
 
 
 def test_items_are_added_and_the_checks_and_budget_come_back_with_them(ctx):
