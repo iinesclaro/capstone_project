@@ -18,8 +18,8 @@ def add(ctx, **fields):
     return run(ctx, "update_itinerary", {"operations": [item]})
 
 
-HOTEL = {"type": "accommodation", "title": "Hotel Alfama Boutique", "start": "2027-03-10",
-         "end": "2027-03-13", "cost": 389, "source_doc": "hotel.txt"}
+HOTEL = {"type": "accommodation", "title": "Hotel Alfama Boutique", "start_date": "2027-03-10",
+         "end_date": "2027-03-13", "cost": 389, "source_doc": "hotel.txt"}
 
 
 def test_an_unknown_tool_and_invalid_arguments_are_error_results(ctx):
@@ -73,7 +73,8 @@ def test_modifying_and_removing_items(ctx):
 
 
 def test_a_booked_price_is_saved_only_if_the_document_has_it(ctx):
-    assert run(ctx, "create_booking", HOTEL)["saved"]["cost"] == 389
+    result = run(ctx, "create_booking", HOTEL)
+    assert result.get("saved") is True and result["booking"]["cost"] == 389
     wrong = run(ctx, "create_booking", {**HOTEL, "cost": 250})
     assert wrong["saved"] is False
     assert wrong["problems"] == ["hotel.txt does not contain the amount 250.00"]
