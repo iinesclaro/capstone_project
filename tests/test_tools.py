@@ -82,7 +82,7 @@ def test_a_booked_price_is_saved_only_if_the_document_has_it(ctx):
 
 
 def test_a_booking_takes_priority_over_an_estimate_for_the_same_item(ctx):
-    booking_id = run(ctx, "create_booking", HOTEL)["saved"]["id"]
+    booking_id = run(ctx, "create_booking", HOTEL)["booking"]["id"]
     add(ctx, title="Hotel stay", kind="other", cost_low=None, cost_high=None, booking_id=booking_id)
     cost = run(ctx, "calculate_trip_cost", {})
     assert cost["total"] == 389.0 and cost["committed"] == 389.0
