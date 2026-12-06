@@ -28,6 +28,8 @@ def test_an_unknown_tool_and_invalid_arguments_are_error_results(ctx):
 
 
 def test_the_only_trip_is_found_without_naming_it(ctx):
+    res = run(ctx, "get_trip", {})
+    print("\nDEBUG GET_TRIP:", res)
     assert run(ctx, "get_trip", {})["trip"]["destination"] == "Lisbon"
 
 
@@ -123,5 +125,5 @@ def test_the_model_cannot_reach_another_users_trip(ctx, store):
 
 def test_read_document_lists_the_documents_or_reads_one_in_full(ctx):
     assert run(ctx, "read_document", {})["documents"] == ["hotel.txt"]
-    assert "389.00" in run(ctx, "read_document", {"name": "hotel.txt"})["text"]
+    assert "389.00" in run(ctx, "read_document", {"name": "hotel.txt"})["content"]
     assert run(ctx, "read_document", {"name": "nope.txt"})["error"].startswith("No document")
