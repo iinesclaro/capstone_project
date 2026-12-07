@@ -44,9 +44,10 @@ class TestCurrencyValidation(unittest.TestCase):
     # 6. testing if the booking schema accepts valid currencies
     def test_booking_valid_currency(self):
         booking = CreateBooking(
-            booking_type = "accommodation",
-            name = "The Plaza hotel",
-            booking_date = date.today(),
+            type = "accommodation",
+            title = "The Plaza hotel",
+            start_date = date.today(),
+            cost= 120,
             currency = "USD"
         )
 
@@ -65,9 +66,10 @@ class TestCurrencyValidation(unittest.TestCase):
     # 8. testing if the booking schema uses EUR by default
     def test_booking_default_currency(self):
         booking = CreateBooking(
-            booking_type = "accommodation",
-            name = "The Plaza hotel",
-            booking_date = date.today()
+            type = "accommodation",
+            title = "The Plaza hotel",
+            start_date = date.today(),
+            cost= 120
         )
 
         self.assertEqual(booking.currency, "EUR")
