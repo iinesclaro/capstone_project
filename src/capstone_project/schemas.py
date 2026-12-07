@@ -200,7 +200,7 @@ class UpdateItinerary(TripRef):
 
 # BOOKING SCHEMAS
 
-class CreateBooking(TripRef, LocationFields):
+class CreateBooking(CurrencyFields, TripRef, LocationFields):
     """ Records a booking the traveller has made. It does not book anything. """
 
     type: BookingType = Field(
