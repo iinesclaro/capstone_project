@@ -1,7 +1,7 @@
 """Builds what the tools work on for one user: their data and their documents."""
 
 from capstone_project import verify
-from capstone_project.documents import Documents
+from capstone_project.documents import DocumentIndex
 from capstone_project.storage import DocStore, Repo, make_docstore
 from capstone_project.tools import Context
 
@@ -9,7 +9,7 @@ from capstone_project.tools import Context
 def make_context(user_id, store: DocStore | None = None):
     """`store` is made once per process by the interface."""
     store = store or make_docstore()
-    return Context(repo=Repo(store, user_id), docs=Documents(store, user_id))
+    return Context(repo=Repo(store, user_id), docs=DocumentIndex(store, user_id))
 
 
 def plan_view(ctx, trip_id: int | None = None):
