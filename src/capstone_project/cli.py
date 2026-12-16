@@ -8,7 +8,7 @@ import sys
 import uuid
 
 from capstone_project import agent, config, llm, tools, tracing
-from capstone_project.storage import make_storage
+from capstone_project.context import make_context
 
 COMMANDS = {
     "/help": "display this list of available commands",
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog = "travel-planner",
                                     description = "The AI travel planner.")
     parser.add_argument("--trace",
-                        action = "storage_true",
+                        action = "store_true",
                         help = "print every request to the model and every reply, and each message's trace id")
     options = parser.parse_args(argv)
 
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 # indicates the execution was unsucessful
     
     tracing.setup() # configures tracing
-    storage = make_storage() # creates the storage system used to save and retrieve data
+    ctx = make_context("default") # creates the storage system used to save and retrieve data
     model = llm.make_model(tools.DECLARATIONS) # creates the model and provides it with the available tool declarations so it knows which ones are available, what they do and the arguments they accept
 
     previous_id: str | None = None
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"\n{name:<7} {description}") # the <7 just aligns it vertically
             elif command == "/data":
                 try:
-                    rows = storage.all() # retrieves all the records from the storage system
+                    rows = ctx.repo.trips() # retrieves all the records from the storage system
                 except Exception as error:  # noqa: BLE001 - a broken file, or no database
                     rows = []
                     print(f"  The data could not be read: {error}")
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
                 model,
                 message,
                 previous_id,
-                lambda name, arguments: tools.run_tool(name, arguments, storage, confirm),
+                lambda name, arguments: tools.run_tool(name, arguments, ctx, confirm),
                 config.MAX_ROUNDS,
                 turn,
                 on_log = lambda line: print(f"\n{line}"), # prints each line in the terminal (the user can see what the agent is doing)
