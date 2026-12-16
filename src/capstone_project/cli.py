@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog = "travel-planner",
                                     description = "The AI travel planner.")
     parser.add_argument("--trace",
-                        action = "storage_true",
+                        action = "store_true",
                         help = "print every request to the model and every reply, and each message's trace id")
     options = parser.parse_args(argv)
 
