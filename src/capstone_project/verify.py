@@ -26,59 +26,37 @@ BOOKING_CATEGORY = {
     "restaurant": "food",
     "activity": "activities",
     "transport": "transportation",
-    "other": "other"
+    "other": "other",
 }
 
 # since we do not want the model to invent unreasonable estimated prices, we implement these limits (this only applies to estimates, not user-supplied amounts)
 
 ESTIMATES_MAX_PER_PERSON = {
-    "restaurant": 250.0, 
-    "transport": 200.0, 
-    "activity": 400.0, 
-    "attraction": 150.0, 
-    "other": 300.0
+    "restaurant": 250.0,
+    "transport": 200.0,
+    "activity": 400.0,
+    "attraction": 150.0,
+    "other": 300.0,
 }
 
 # DATE, TIME AND DISTANCE FUNCTIONS
 
+
 def minutes(clock: str) -> int:
-    """ 
+    """
     'HH:MM' as minutes since midnight. Raises ValueError on anything else.
 
     Parameters:
-    
+    clock: a time written as HH:MM, 24 hours.
     """
+    if not isinstance(clock, str):
+        raise ValueError(f"not a time: {clock!r}")
     parsed = datetime.datetime.strptime(clock, "%H:%M")
     return parsed.hour * 60 + parsed.minute
 
-def travel_minutes(a: Item, b: Item, travel_legs: list[TravelLeg]) -> int | None:
-    """
-    Return the researched travel time between two itinerary items.
-    
-    Parameters:
-    a (Item): an Itinerary Item.
-    b (Item): another Itinerary Item.
-    travel_legs (list[TravelLeg]): travel leg connecting both items. 
-    """
 
-    leg = next(
-        (
-            leg for leg in travel_legs
-            if leg.get("from_item_id") == a["id"]
-            and leg.get("to_item_id") == b["id"]
-        ),
-        None
-    )
+# COSTS
 
-    if leg is None:
-        return None
-
-    duration = leg.get("duration_minutes")
-
-    if not isinstance(duration, int) or isinstance(duration, bool) or duration < 0:
-        return None
-
-    return duration
 
 def item_cost(item: Item, trip: Trip) -> float:
     """ What an item without a booking is counted at: the user's figure, or the middle of the
@@ -112,6 +90,7 @@ def cost_lines(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[d
 
 
 def budget_summary(trip: Trip, items: list[Item], bookings: list[Booking]) -> dict[str, Any]:
+    """ Committed and estimated costs by category, the total, and what remains of the budget. """
     lines = cost_lines(trip, items, bookings)
     by_category = {c: {"committed": 0.0, "estimated": 0.0} for c in CATEGORIES}
     for line in lines:
@@ -131,12 +110,38 @@ def budget_summary(trip: Trip, items: list[Item], bookings: list[Booking]) -> di
         "over_budget": budget is not None and total > budget,
     }
 
+
+# HARD RULES (a change that breaks one is refused)
+
+
+def _cost_problems(item: Item, trip: Trip) -> list[str]:
+    """ The rules on the cost of an item that has no booking. """
+    found: list[str] = []
+    if item.get("cost_source", "estimated") == "user":
+        if item.get("cost") is None:
+            found.append("a cost from the user needs the amount in cost")
+        elif not 0 <= item["cost"] <= config.MAX_ITEM_COST:
+            found.append("cost is negative or implausibly large")
+        return found
+    low, high = item.get("cost_low"), item.get("cost_high")
+    if low is None or high is None:
+        found.append("an estimate is a range: give cost_low and cost_high")
+    elif not 0 <= low <= high:
+        found.append("cost_low must be between 0 and cost_high")
+    else:
+        cap = ESTIMATES_MAX_PER_PERSON.get(item.get("kind", "other"), 300.0)
+        max_cost = cap * (1 if item.get("per_person") else (trip.get("travellers") or 1))
+        if high > max_cost:
+            found.append(f"an estimate for a {item.get('kind')} may not exceed {cap:.0f} per person")
+    return found
+
+
 def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
     """Hard rules on one itinerary item: the reasons it must not be saved. Empty: it may be."""
     found: list[str] = []
     try:
         day = datetime.date.fromisoformat(str(item["day"]))
-        if not trip["start_date"] <= str(day) <= trip["end_date"]:
+        if not str(trip["start_date"]) <= str(day) <= str(trip["end_date"]):
             found.append(f"day {day} is outside the trip ({trip['start_date']} to {trip['end_date']})")
     except (KeyError, ValueError):
         found.append("day is not a date")
@@ -151,32 +156,18 @@ def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
                 minutes(item[key])
             except ValueError:
                 found.append(f"{key} must be a time as HH:MM")
-    source = item.get("cost_source", "estimated")
-    if source == "user":
-        if item.get("cost") is None:
-            found.append("a cost from the user needs the amount in cost")
-        elif not 0 <= item["cost"] <= config.MAX_ITEM_COST:
-            found.append("cost is negative or implausibly large")
-    else:
-        low, high = item.get("cost_low"), item.get("cost_high")
-        if low is None or high is None:
-            found.append("an estimate is a range: give cost_low and cost_high")
-        elif not 0 <= low <= high:
-            found.append("cost_low must be between 0 and cost_high")
-        else:
-            cap = ESTIMATES_MAX_PER_PERSON.get(item.get("kind", "other"), 300.0)
-            max_cost = cap * (
-                1 if item.get("per_person") else (trip.get("travellers") or 1)
-            )
-            if high > max_cost:
-                found.append(
-                    f"an estimate for a {item.get('kind')} may not exceed {cap:.0f} per person"
-                )
-    if item.get("booking_id") is not None and item["booking_id"] not in {b["id"] for b in bookings}:
-        found.append(f"booking {item['booking_id']} does not exist in this trip")
+    booking_id = item.get("booking_id")
+    if booking_id is None:
+        found += _cost_problems(item, trip)
+    elif booking_id not in {b["id"] for b in bookings}:
+        # an item with a booking takes its cost from the booking (see COST_RULES in schemas.py):
+        # it needs no estimate of its own
+        found.append(f"booking {booking_id} does not exist in this trip")
     return found
 
+
 def booking_problems(booking: Booking) -> list[str]:
+    """ Hard rules on one booking: the reasons it must not be saved. Empty: it may be. """
     found: list[str] = []
     if (booking.get("cost") or 0) < 0 or (booking.get("cost") or 0) > config.MAX_ITEM_COST * 4:
         found.append("cost is negative or implausibly large")
@@ -189,16 +180,30 @@ def booking_problems(booking: Booking) -> list[str]:
         found.append("start and end must be dates")
     return found
 
-def verify(
-    trip: Trip,
-    items: list[Item],
-    bookings: list[Booking]
-) -> list[Issue]:
-    """ 
-    Every issue in the plan as it stands. Run after each change and shown to the traveller.
-    
-    Parameters:
 
+def _trip_problems(trip: Trip) -> list[str]:
+    """ Hard rules on a trip (named with an underscore because tools.py imports it that way). """
+    found = []
+    if str(trip["end_date"]) < str(trip["start_date"]):
+        found.append("end is before start")
+    if (trip.get("travellers") or 1) < 1:
+        found.append("travellers must be at least 1")
+    if trip.get("budget") is not None and trip["budget"] < 0:
+        found.append("the budget must not be negative")
+    return found
+
+
+# SOFT CHECKS (the change is saved, the issue is reported)
+
+
+def verify(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[Issue]:
+    """
+    Every issue in the plan as it stands. Run after each change and shown to the traveller.
+
+    Parameters:
+    trip: the trip.
+    items: the items of its itinerary.
+    bookings: the trip's bookings.
     """
     issues: list[Issue] = []
 
@@ -226,7 +231,7 @@ def verify(
     for day, rows in sorted(days.items()):
         try:
             rows = sorted(rows, key=lambda r: (minutes(r["start"]), minutes(r["end"])))
-        except ValueError:
+        except (KeyError, ValueError):
             continue
         for a, b in zip(rows, rows[1:]):
             gap = minutes(b["start"]) - minutes(a["end"])
@@ -244,13 +249,3 @@ def verify(
         issue("over_budget", f"total {summary['total']:.2f} {summary['currency']} is over the "
               f"budget {summary['budget']:.2f}")
     return issues
-
-def _trip_problems(trip: Trip) -> list[str]:
-    found = []
-    if trip["end_date"] < trip["start_date"]:
-        found.append("end is before start")
-    if (trip.get("travellers") or 1) < 1:
-        found.append("travellers must be at least 1")
-    if trip.get("budget") is not None and trip["budget"] < 0:
-        found.append("the budget must not be negative")
-    return found
