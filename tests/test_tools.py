@@ -30,7 +30,7 @@ def test_an_unknown_tool_and_invalid_arguments_are_error_results(ctx):
 def test_the_only_trip_is_found_without_naming_it(ctx):
     res = run(ctx, "get_trip", {})
     print("\nDEBUG GET_TRIP:", res)
-    assert run(ctx, "get_trip", {})["trip"]["destination"] == "Lisbon"
+    assert run(ctx, "get_trip", {})["trip"]["trip_destination"] == "Lisbon"
 
 
 def test_with_two_trips_the_agent_must_say_which(ctx):
@@ -38,7 +38,7 @@ def test_with_two_trips_the_agent_must_say_which(ctx):
     ambiguous = run(ctx, "get_itinerary", {})
     assert "Ask the traveller which trip" in ambiguous["error"] and len(ambiguous["trips"]) == 2
     assert run(ctx, "get_trip", {"trip_ref_destination": "rome"})["trip"]["trip_destination"] == "Rome"
-    assert run(ctx, "get_trip", {"trip_ref_start_date": "2027-03-10"})["trip"]["destination"] == "Lisbon"
+    assert run(ctx, "get_trip", {"trip_ref_start_date": "2027-03-10"})["trip"]["trip_destination"] == "Lisbon"
 
 
 def test_items_are_added_and_the_checks_and_budget_come_back_with_them(ctx):
