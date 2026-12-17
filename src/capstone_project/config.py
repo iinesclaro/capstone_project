@@ -5,7 +5,7 @@ PROVIDER                      google, anthropic; anthropic      the LLM API that
 MODEL                         a model name; MODELS below        the model asked
 GOOGLE_API_KEY                a key; none                       needed with google
 ANTHROPIC_API_KEY             a key; none                       needed with anthropic
-DATA_DIR                      a path; data                      the JSON data file
+DATA_DIR                      a path; data                      the data folder
 MONGODB_URI                   a connection string; none         set: the data lives in MongoDB
 WEB_SEARCH                    true, false; false                Claude only: its web search tool
 LANGFUSE_PUBLIC_KEY           a key; none                       with the secret key: tracing on
@@ -16,7 +16,7 @@ LANGFUSE_TRACING_ENVIRONMENT  a name; default                   a tag on every t
 TRACE_CONTENT                 true, false; false                true: traces hold what the user,
                                                                 the model and the tools wrote
 
-Set in code, below: EFFORT, MAX_ROUNDS, EMBED_MODEL, the limits.
+Set in code, below: EFFORT, MAX_ROUNDS, the limits.
 """
 
 import os
@@ -25,7 +25,7 @@ from typing import Literal
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(ROOT / ".env")
 
 PROVIDER = os.getenv("PROVIDER", "anthropic").strip().lower()
