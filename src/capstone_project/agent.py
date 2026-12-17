@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from capstone_project import prompts, tracing
+from capstone_project import config, prompts, tracing
 from capstone_project.llm import Model, ToolResult
 
 """ RunTool receives a tool name (str), receives its arguments (dict[str, Any]) and returns a dictionary with the result (dict[str, Any])"""
@@ -100,9 +100,9 @@ def _loop(
     """
     
     if instruction is None:
-        instruction = prompts.INSTRUCTION.format(
-            today = datetime.date.today(),
-            research = prompts.RESEARCH_ON)
+        research = (prompts.RESEARCH_ON if config.WEB_SEARCH and config.PROVIDER == "anthropic"
+            else prompts.RESEARCH_OFF)
+        instruction = prompts.INSTRUCTION.format(today = datetime.date.today(), research = research)
     reply = model.send_text(prompts.USER_MESSAGE.format(text = message), previous_id, instruction)
 
     while True: # creates the agent loop

@@ -38,7 +38,7 @@ COST_RULES = """ How the price of the item is calculated. If cost_source = 'user
 class TripRef(BaseModel):
     """ Identifies an existing trip. """
 
-    trip_id: str | None = Field(
+    trip_id: int | None = Field(
         default = None,
         description = "ID of the trip, if known."
     )
