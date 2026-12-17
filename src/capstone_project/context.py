@@ -19,11 +19,15 @@ def plan_view(ctx, trip_id: int | None = None):
     trip = ctx.repo.trip(trip_id) if trip_id else (trips[-1] if trips else None)
     if trip is None:
         return {"trips": trips, "trip": None}
-    items = ctx.repo.items(trip["itinerary_id"])
+    
+    itinerary = ctx.repo.itinerary(trip["id"])
+    items = ctx.repo.items(itinerary["id"]) if itinerary else []
     bookings = ctx.repo.bookings(trip["id"])
+
     return {
         "trips": trips,
         "trip": trip,
+        "itinerary": itinerary,
         "items": items,
         "bookings": bookings,
         "budget": verify.budget_summary(trip, items, bookings),
