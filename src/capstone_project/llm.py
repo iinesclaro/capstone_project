@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import anthropic
-from anthropic.types import ContentBlockParam, MessageParam, ToolParam
+from anthropic.types import ContentBlockParam, MessageParam, ToolUnionParam
 from google import genai
 from google.genai import errors
 from google.genai import interactions as gi
@@ -142,10 +142,12 @@ class ClaudeModel:
     def __init__(self, client: anthropic.Anthropic, model: str, declarations: list[dict[str, Any]]):
         self.client = client
         self.model = model
-        self.tools: list[ToolParam] = [
+        self.tools: list[ToolUnionParam] = [
             {"name": d["name"], "description": d["description"], "input_schema": d["parameters"]}
             for d in declarations
         ]
+        if config.WEB_SEARCH:
+            self.tools.append({"type": "web_search_20250305", "name": "web_search"})
         self.saved: dict[str, Saved] = {}
 
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply:
