@@ -1,3 +1,4 @@
+
 """ Terminal Interface (CLI): allows the user to interact with the agent through the terminal rather than through a web interface. """
 
 import argparse
@@ -6,13 +7,16 @@ import json
 import logging
 import sys
 import uuid
+from pathlib import Path
 
-from capstone_project import agent, config, llm, tools, tracing
+from capstone_project import agent, config, documents, llm, tools, tracing
 from capstone_project.context import make_context
 
 COMMANDS = {
     "/help": "display this list of available commands",
     "/data": "display the data stored by the tools",
+    "/upload": "add a document the agent can read: /upload <path> (.txt, .md, .csv, .json or .pdf)",
+    "/docs": "list the uploaded documents",
     "/clear": "reset the conversation without deleting stored data",
     "/quit": "exit"
 }
@@ -49,6 +53,29 @@ def utf8_stdout() -> None:
     """
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding = "utf-8")
+
+def upload(ctx, argument: str) -> None:
+    """
+    Reads a file from the disk and stores it as one of the traveller's documents. A document with the same name is replaced.
+
+    Parameters:
+    ctx: the user's data and documents.
+    argument: what the user typed after /upload: the path of the file, with or without quotes.
+    """
+    if not argument:
+        print("\nUsage: /upload <path>")
+        return
+    path = Path(argument.strip("\"'")).expanduser()
+    try:
+        text = documents.read_text(path.name, path.read_bytes()) # checks the size and the file type
+        if not text.strip(): # e.g. a scanned PDF: there is no text layer to read
+            print(f"\n{path.name} has no readable text (a scanned PDF needs OCR): nothing was stored.")
+            return
+        ctx.docs.add(path.name, text)
+    except Exception as error:  # noqa: BLE001 - a missing file, an unsupported type, a broken PDF, no database
+        print(f"\nNot uploaded: {error}")
+        return
+    print(f"\nUploaded {path.name} ({len(text)} characters).")
 
 def main(argv: list[str] | None = None) -> int:
     """
@@ -108,6 +135,14 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  The data could not be read: {error}")
                 for row in rows:
                     print("  " + json.dumps(row, ensure_ascii = False)) # converts each record into a JSON string and prints it
+            elif command == "/upload":
+                upload(ctx, message[len(command):].strip()) # the rest of the line is the path: it may contain spaces
+            elif command == "/docs":
+                names = ctx.docs.names()
+                if names:
+                    print("\nDocuments: " + ", ".join(names))
+                else:
+                    print("\nNo documents uploaded. Use /upload <path>.")
             elif command == "/clear": # resets the conversation identifiers
                 previous_id = None
                 conversation_id = uuid.uuid4().hex

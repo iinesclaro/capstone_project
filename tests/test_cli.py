@@ -1,4 +1,3 @@
-
 """The terminal: output piped on Windows, the order of what it prints, and its commands."""
 
 import io
@@ -63,3 +62,38 @@ def test_commands_and_a_missing_key(monkeypatch, capsys, script, ctx):
     monkeypatch.setattr(config, "API_KEY", "")  # no key: stops before anything else
     assert cli.main([]) == 1
     assert "No API key" in capsys.readouterr().out
+
+
+def test_upload_stores_a_file_as_a_document_and_docs_lists_it(monkeypatch, capsys, script, ctx, tmp_path):
+    note = tmp_path / "flight.txt"
+    note.write_text("Flight TP1234 Porto - Lisbon. Fare 74,50 EUR.", encoding="utf-8")
+
+    run_cli(monkeypatch, ctx, script(), f"/upload {note}\n/docs\n")
+
+    screen = capsys.readouterr().out
+    assert "Uploaded flight.txt" in screen
+    assert ctx.docs.text("flight.txt") == "Flight TP1234 Porto - Lisbon. Fare 74,50 EUR."
+    assert "Documents: flight.txt, hotel.txt" in screen  # the fixture's hotel.txt is there too
+
+
+def test_upload_reports_a_file_it_cannot_read(monkeypatch, capsys, script, ctx, tmp_path):
+    image = tmp_path / "photo.png"
+    image.write_bytes(b"\x89PNG")
+
+    run_cli(monkeypatch, ctx, script(), f"/upload {image}\n/upload {tmp_path / 'nope.txt'}\n/upload\n")
+
+    screen = capsys.readouterr().out
+    assert "only .txt, .md, .csv, .json and .pdf files are read" in screen
+    assert screen.count("Not uploaded") == 2  # the image, and the file that does not exist
+    assert "Usage: /upload <path>" in screen
+    assert ctx.docs.names() == ["hotel.txt"]  # nothing was stored
+
+
+def test_upload_does_not_store_a_file_without_text(monkeypatch, capsys, script, ctx, tmp_path):
+    empty = tmp_path / "scan.txt"
+    empty.write_text("", encoding="utf-8")
+
+    run_cli(monkeypatch, ctx, script(), f"/upload {empty}\n")
+
+    assert "no readable text" in capsys.readouterr().out
+    assert ctx.docs.names() == ["hotel.txt"]
