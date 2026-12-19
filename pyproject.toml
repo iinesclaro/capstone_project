@@ -1,7 +1,7 @@
 [project]
 name = "capstone-project"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI Travel Planner"
 readme = "README.md"
 authors = [
     { name = "iinesclaro", email = "ines.2006.claro@gmail.com" }
@@ -13,8 +13,9 @@ dependencies = [
     "langfuse>=5.3.0",
     "pycountry>=26.2.16",
     "pymongo>=4.20.2",
-    "pytest>=9.2.0",
+    "pypdf>=7.4.2",
     "python-dotenv>=1.2.4",
+    "streamlit>=1.68.0",
 ]
 
 [project.scripts]
