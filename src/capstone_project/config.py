@@ -7,7 +7,7 @@ GOOGLE_API_KEY                a key; none                       needed with goog
 ANTHROPIC_API_KEY             a key; none                       needed with anthropic
 DATA_DIR                      a path; data                      the data folder
 MONGODB_URI                   a connection string; none         set: the data lives in MongoDB
-WEB_SEARCH                    true, false; false                Claude only: its web search tool
+WEB_SEARCH                    true, false; true                Claude only: its web search tool
 LANGFUSE_PUBLIC_KEY           a key; none                       with the secret key: tracing on
 LANGFUSE_SECRET_KEY           a key; none                       with the public key: tracing on
 LANGFUSE_TRACING_ENABLED      true, false; true                 false: no tracing, even with keys
@@ -45,7 +45,7 @@ MAX_ROUNDS = 10  # tool rounds for one message
 DATA_DIR = ROOT / os.getenv("DATA_DIR", "data")
 
 MONGODB_URI = os.getenv("MONGODB_URI", "")
-WEB_SEARCH = os.getenv("WEB_SEARCH", "false").lower() == "true"
+WEB_SEARCH = os.getenv("WEB_SEARCH", "true").lower() == "true"
 DEFAULT_CURRENCY = "EUR"
 
 # Code-side limits (verify.py): what a plan may hold.
