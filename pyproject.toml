@@ -1,7 +1,7 @@
 [project]
 name = "capstone-project"
 version = "0.1.0"
-description = "AI Travel Planner"
+description = "Voyager AI: AI Travel Planner"
 readme = "README.md"
 authors = [
     { name = "iinesclaro", email = "ines.2006.claro@gmail.com" }
@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-capstone-project = "capstone_project:main"
+capstone-project = "capstone_project.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]

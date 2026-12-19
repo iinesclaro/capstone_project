@@ -83,8 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     Parameters:
     argv (optional): list of command-line arguments.
     """
-    parser = argparse.ArgumentParser(prog = "travel-planner",
-                                    description = "The AI travel planner.")
+    parser = argparse.ArgumentParser(prog = "Voyager AI", description = "The AI travel planner.")
     parser.add_argument("--trace",
                         action = "store_true",
                         help = "print every request to the model and every reply, and each message's trace id")
