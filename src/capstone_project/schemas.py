@@ -40,7 +40,7 @@ class TripRef(BaseModel):
 
     trip_id: int | None = Field(
         default = None,
-        description = "ID of the trip, if known."
+        description = "ID of the trip (a whole number), if known."
     )
 
     trip_ref_destination: str | None = Field(
@@ -60,6 +60,16 @@ class BookingID(BaseModel):
         description = "The ID of the booking, as returned by list_bookings")
 
 
+def iso_4217(value: str | None) -> str | None:
+    """ An ISO 4217 currency code in upper case. None passes: a field that may be left out. """
+    if value is None:
+        return None
+    value = value.upper()
+    if not pycountry.currencies.get(alpha_3=value):
+        raise ValueError(f"Invalid ISO 4217 currency code: {value}")
+    return value
+
+
 class CurrencyFields(BaseModel):
     currency: str = Field(
         default = "EUR",
@@ -69,12 +79,7 @@ class CurrencyFields(BaseModel):
     @field_validator("currency")
     @classmethod
     def validate_currency(cls, value: str | None) -> str | None:
-        if value is None:  # only UpdateTrip allows None: nothing to check
-            return None
-        value = value.upper()
-        if not pycountry.currencies.get(alpha_3=value):
-            raise ValueError(f"Invalid ISO 4217 currency code: {value}")
-        return value
+        return iso_4217(value)  # only UpdateTrip allows None: nothing to check
     
 class LocationFields(BaseModel):
     """ Where a place is. """
@@ -200,8 +205,38 @@ class UpdateItinerary(TripRef):
 
 # BOOKING SCHEMAS
 
-class CreateBooking(CurrencyFields, TripRef, LocationFields):
-    """ Records a booking the traveller has made. It does not book anything. """
+class ConvertedPrice(BaseModel):
+    """ A price that was given in another currency than the trip's. cost holds the converted
+    amount; these fields keep what it was converted from. The rate is the model's own
+    approximation, not a live one: the rule cost = original_amount x exchange_rate is in verify.py. """
+
+    original_amount: float | None = Field(
+        default = None,
+        ge = 0,
+        description = "Only for a price in a currency other than the trip's: the amount exactly "
+        "as written in the document or given by the traveller. cost then holds the converted amount."
+    )
+
+    original_currency: str | None = Field(
+        default = None,
+        description = "ISO 4217 code of that other currency (e.g. USD, GBP)."
+    )
+
+    exchange_rate: float | None = Field(
+        default = None,
+        gt = 0,
+        description = "The approximate rate you used, from your own knowledge (not a live rate): "
+        "units of the trip's currency for 1 unit of original_currency."
+    )
+
+    @field_validator("original_currency")
+    @classmethod
+    def validate_original_currency(cls, value: str | None) -> str | None:
+        return iso_4217(value)
+
+
+class CreateBooking(TripRef, LocationFields, ConvertedPrice):
+    """ Records a booking the traveller has made. It does not book anything. The cost is in the trip's currency. """
 
     type: BookingType = Field(
         description = "Type of travel booking."
@@ -218,7 +253,7 @@ class CreateBooking(CurrencyFields, TripRef, LocationFields):
         default = None, 
         description = "Check-out or arrival date, if any")
     
-    cost: float = Field(description = "The price paid, from the document or from the traveller")
+    cost: float = Field(description = "The price paid, in the trip's currency: converted if it was given in another one (then fill original_amount, original_currency and exchange_rate)")
 
     reference: str | None = Field(None, description = "Confirmation number")
 
@@ -227,7 +262,7 @@ class CreateBooking(CurrencyFields, TripRef, LocationFields):
     notes: str | None = None
 
 
-class UpdateBooking(BookingID, LocationFields):
+class UpdateBooking(BookingID, LocationFields, ConvertedPrice):
     """ Fields to update in an existing booking. """
 
     title: str | None = None
@@ -244,4 +279,3 @@ class ListBookings(TripRef):
         default = None,
         description = "Filter bookings by type, if specified."
     )
-

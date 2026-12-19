@@ -75,9 +75,13 @@ def cost_lines(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[d
     lines: list[dict[str, Any]] = []
     booked_ids = {b["id"] for b in bookings}
     for b in bookings:
+        what = f"booking #{b['id']} {b['title']}"
+        if b.get("original_amount") is not None and b.get("original_currency"):
+            what += (f" (converted from {b['original_amount']:.2f} {b['original_currency']} "
+                     f"at about {b.get('exchange_rate')}: approximate)")
         lines.append({"category": BOOKING_CATEGORY.get(b["type"], "other"),
                       "amount": round(b.get("cost") or 0.0, 2), "status": "committed",
-                      "what": f"booking #{b['id']} {b['title']}"})
+                      "what": what})
     for i in items:
         if i.get("booking_id") in booked_ids:
             continue  # counted through its booking: never twice
@@ -171,6 +175,15 @@ def booking_problems(booking: Booking) -> list[str]:
     found: list[str] = []
     if (booking.get("cost") or 0) < 0 or (booking.get("cost") or 0) > config.MAX_ITEM_COST * 4:
         found.append("cost is negative or implausibly large")
+    converted = [booking.get(k) for k in ("original_amount", "original_currency", "exchange_rate")]
+    if any(v is not None for v in converted):
+        if any(v is None for v in converted):
+            found.append("a converted price needs original_amount, original_currency and "
+                         "exchange_rate together")
+        else:
+            expected = round(converted[0] * converted[2], 2)  # the rate is approximate; the sum is not
+            if abs((booking.get("cost") or 0) - expected) > 0.01:
+                found.append(f"cost must be original_amount x exchange_rate = {expected:.2f}")
     try:
         start = datetime.date.fromisoformat(str(booking["start_date"]))
         end = datetime.date.fromisoformat(str(booking.get("end_date") or booking["start_date"]))

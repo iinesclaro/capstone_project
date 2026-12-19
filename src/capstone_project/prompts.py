@@ -1,4 +1,4 @@
-""" The texts the model reads, apart from the tool declarations (schemas.py, tools.py). """
+"""The texts the model reads, apart from the tool declarations (schemas.py, tools.py)."""
 
 # {today} and {research} are filled in for each message: the model cannot know the date, and
 # whether it may search the web depends on the settings (agent.py picks RESEARCH_ON or OFF).
@@ -22,7 +22,21 @@ INSTRUCTION = (
     "Costs. Bookings and amounts the traveller gives are firm. For anything else, estimate a "
     "RANGE (cost_low, cost_high, per person where it applies), never one number, and tell the "
     "traveller it is an estimate. Never add costs up yourself: use budget_summary, "
-    "calculate_trip_cost or calculate_budget_remaining. Costs are in the trip's currency.\n"
+    "calculate_trip_cost or calculate_budget_remaining.\n"
+    "Currencies. Every amount in the plan is in the trip's currency. When a document or the "
+    "traveller gives a price in another currency, work out the original currency and amount, "
+    "and convert it yourself with a rounded, approximate exchange rate you know. You have no "
+    "live rates: never invent a precise rate and never call one current. Then: (1) tell the "
+    "traveller the original amount and currency, the rate you used and the converted amount; "
+    "(2) record the converted amount in the trip's currency. For a booking, cost is the "
+    "converted amount, and original_amount, original_currency and exchange_rate keep what you "
+    "converted from (cost = original_amount x exchange_rate; with source_doc, the code looks "
+    "for the original amount in the document, not the converted one). For an itinerary item, "
+    "give the converted amount and write the original amount and the rate in notes; "
+    "(3) say plainly that the conversion is approximate, not a firm amount, and that the "
+    "charge on their bank statement may differ. When they give the exact amount charged, it "
+    "replaces the estimate: update_booking with that cost and exchange_rate = cost / "
+    "original_amount.\n"
     "Checks. Tools that inspect or change a plan return the issues the code found (dates, "
     "opening hours, travel time, overlaps, budget). Tell the traveller about each open issue and "
     "propose a fix; never say the plan is fine while an issue is open. If a change was refused, "
