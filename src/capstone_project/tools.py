@@ -116,16 +116,20 @@ def _plan(context: Context, trip: Trip) -> Result:
 
 
 def _checks(context: Context, booking: dict[str, Any]) -> list[str]:
-    """Hard rules on a booking, and the one that needs the documents: a price from a document
-    must be written in it."""
+    """Hard rules on a booking, and the one that needs the documents: the price as the document
+    writes it (the original amount when the price was converted) must be in it."""
 
     found = verify.booking_problems(booking)
     source = booking.get("source_doc")
     if source:
         if source not in context.docs.names():
             found.append(f"there is no uploaded document called {source}")
-        elif booking.get("cost", 0) > 0 and not context.docs.mentions_amount(source, booking["cost"]):
-            found.append(f"{source} does not contain the amount {booking['cost']:.2f}")
+        else:
+            written = booking.get("original_amount")
+            if written is None:
+                written = booking.get("cost", 0)
+            if written > 0 and not context.docs.mentions_amount(source, written):
+                found.append(f"{source} does not contain the amount {written:.2f}")
     return found
 
 
