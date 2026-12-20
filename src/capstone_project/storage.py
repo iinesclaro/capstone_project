@@ -98,7 +98,7 @@ class JsonDocStore:
 class MongoDocStore:
     """ The same, in MongoDB: one collection each, and the counters in their own collection. """
 
-    def __init__(self, uri: str, database: str = "voyager") -> None:
+    def __init__(self, uri: str, database: str = "travel-planner") -> None:
         from pymongo import MongoClient  # imported here: the JSON store needs no pymongo
 
         self.client: Any = MongoClient(uri, serverSelectionTimeoutMS=5000)
