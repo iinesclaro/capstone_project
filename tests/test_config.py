@@ -109,10 +109,10 @@ def test_web_search(load_settings, value, expected):
     assert settings["WEB_SEARCH"] is expected
 
 
-def test_web_search_defaults_to_false(load_settings):
+def test_web_search_defaults_to_true(load_settings):
     settings = load_settings()
 
-    assert settings["WEB_SEARCH"] is False
+    assert settings["WEB_SEARCH"] is True
 
 
 def test_langfuse_tracing_enabled(load_settings):
