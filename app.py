@@ -10,7 +10,8 @@ from typing import Any
 import streamlit as st
 
 from capstone_project import agent, config, documents, llm, tools, tracing
-# from capstone_project.context import make_context, plan_view
+from capstone_project.context import make_context, plan_view
+from capstone_project.conversations import Conversations
 from capstone_project.storage import DocStore, make_docstore
 from capstone_project.verify import CATEGORIES
 
@@ -40,21 +41,44 @@ with st.sidebar:
                          "There is no password: do not use this for private data on a shared server.")
     user = user.strip() or "demo"
 
-# One dict per user, read once per run: switching user starts their own conversation.
+# One dict per user, read once per run: switching user starts their own conversation, or resumes
+# the one saved in the database (after a restart or a browser refresh).
 if st.session_state.get("chat", {}).get("user") != user:
     st.session_state.pop("trip_id", None)
-    st.session_state.chat = {
+    new_model = llm.make_model(tools.DECLARATIONS)
+    new_conversations = Conversations(get_store(), user)
+    new_chat: dict[str, Any] = {
         "user": user,
-        "model": llm.make_model(tools.DECLARATIONS),
+        "model": new_model,
         "ctx": make_context(user, get_store()),
+        "conversations": new_conversations,
         "id": uuid.uuid4().hex,
         "previous_id": None,
         "messages": [],
         "questions": {},  # question: (tool, arguments), for each question waiting for a click
         "answers": [],  # the clicks' result lines, sent in front of the next message
     }
+    if (resumed := new_conversations.resume(new_model)) is not None:
+        new_chat.update(id=resumed["id"], previous_id=resumed["previous_id"],
+                        messages=resumed["messages"], answers=resumed["answers"])
+    st.session_state.chat = new_chat
 chat = st.session_state.chat
 ctx = chat["ctx"]
+
+
+def persist() -> None:
+    """Save the conversation, so that a restart can carry on from here."""
+    try:
+        chat["conversations"].save(chat["model"], chat["id"], chat["previous_id"],
+                                   chat["messages"], chat["answers"])
+    except Exception as error:  # noqa: BLE001 - the answer is already shown: only warn
+        st.warning(f"The conversation could not be saved: {error}")
+
+
+with st.sidebar:
+    if st.button("New conversation", help="Your trips and documents are kept."):
+        chat.update(id=uuid.uuid4().hex, previous_id=None, messages=[], questions={}, answers=[])
+        persist()  # saved empty: a restart must not bring the old one back
 
 
 def run_tool(name: str, arguments: dict[str, Any]) -> tools.Result:
@@ -79,28 +103,34 @@ def answer(question: str, yes: bool) -> None:
         tracing.end_turn(root, "answer", 0, line)
     chat["messages"].append({"role": "assistant", "content": line, "tools": []})
     chat["answers"].append(line)
+    persist()
 
 
 with st.sidebar:
     st.subheader("Your documents")
     st.caption("Flight confirmations, hotel reservations, insurance, other booking papers: "
-               ".txt, .md or .pdf.")
+               ".txt, .md, .csv, .json or .pdf.")
     uploads = st.file_uploader("Add documents", accept_multiple_files=True,
-                               type=["txt", "md", "pdf"], key=f"uploader-{user}")
+                               type=["txt", "md", "csv", "json", "pdf"], key=f"uploader-{user}")
     for upload in uploads or []:
         if upload.name in ctx.docs.names():
-            st.caption(f"{upload.name}: already indexed.")
+            st.caption(f"{upload.name}: already uploaded.")
             continue
         try:
             with st.spinner(f"Reading {upload.name}"):
-                count = ctx.docs.add(upload.name, documents.read_text(upload.name, upload.getvalue()))
-            st.success(f"{upload.name}: {count} passages")
+                text = documents.read_text(upload.name, upload.getvalue())
+            if not text.strip():  # e.g. a scanned PDF: there is no text layer to read
+                st.warning(f"{upload.name} has no readable text (a scanned PDF needs OCR): "
+                           "nothing was stored.")
+                continue
+            ctx.docs.add(upload.name, text)
+            st.success(f"{upload.name}: uploaded ({len(text)} characters).")
         except Exception as error:  # noqa: BLE001 - shown to the user, nothing else to do
             st.error(f"{upload.name}: {error}")
     for name in ctx.docs.names():
         st.text(f"• {name}")
-    st.caption("Documents are stored with your trips, and their text is sent to the AI provider "
-               "to be embedded and read.")
+    st.caption("Documents are stored with your trips, and the AI provider reads their text "
+               "when it needs them.")
 
 left, right = st.columns([1, 1])
 
@@ -135,6 +165,7 @@ with left:
             response = turn.reply or turn.note or ""
             st.markdown(response)
         chat["messages"].append({"role": "assistant", "content": response, "tools": turn.log})
+        persist()
     for question in list(chat["questions"]):
         st.warning(question)
         yes, no = st.columns(2)
@@ -143,11 +174,16 @@ with left:
 
 # The plan, last: after this message's tools ran. Everything here is computed in code.
 with right:
+    # A trip deleted since the last run must not stay selected: plan_view would find nothing.
+    if st.session_state.get("trip_id") not in {t["id"] for t in ctx.repo.trips()}:
+        st.session_state.pop("trip_id", None)
+
     view = plan_view(ctx, st.session_state.get("trip_id"))
     if view["trip"] is None:
         st.info("No trips yet. Tell me where and when you want to go.")
     else:
-        labels = {t["id"]: f"{t['destination']} ({t['start']} to {t['end']})" for t in view["trips"]}
+        labels = {t["id"]: f"{t['trip_destination']} ({t['start_date']} to {t['end_date']})"
+                  for t in view["trips"]}
         trip_ids = list(labels)
         default_idx = trip_ids.index(view["trip"]["id"]) if view["trip"]["id"] in labels else 0
         trip_id = st.selectbox("Trip", trip_ids, index=default_idx,
@@ -158,14 +194,11 @@ with right:
         tab_trip, tab_plan, tab_book, tab_budget = st.tabs(
             ["Trip", "Itinerary", "Bookings", "Budget"])
         with tab_trip:
-            st.write(f"**{trip['destination']}**, {trip['start']} to {trip['end']}")
+            st.write(f"**{trip['trip_destination']}**, {trip['start_date']} to {trip['end_date']}")
             st.write(f"{trip['travellers']} traveller(s), budget "
                      f"{trip['budget'] if trip['budget'] is not None else 'not set'} {trip['currency']}")
             if trip.get("preferences"):
                 st.write(f"Preferences: {trip['preferences']}")
-            names = {i["id"]: i["name"] for i in view["itineraries"]}
-            st.caption("Itineraries: " + ", ".join(
-                f"{n}{' (active)' if i == trip['itinerary_id'] else ''}" for i, n in names.items()))
             for issue in view["issues"]:
                 st.warning(f"{issue['code']}: {issue['message']}")
             if view["items"] and not view["issues"]:
@@ -177,16 +210,16 @@ with right:
                                "what": i["title"], "where": i.get("location") or "",
                                "booking": i.get("booking_id") or ""}
                               for i in view["items"] if i["day"] == day],
-                             hide_index=True, use_container_width=True)
+                             hide_index=True, width="stretch")
             if not view["items"]:
                 st.caption("Nothing planned yet.")
         with tab_book:
             if view["bookings"]:
-                st.dataframe([{"#": b["id"], "type": b["type"], "what": b["title"], "from": b["start"],
-                               "to": b.get("end") or "", "price": b["cost"],
-                               "ref": b.get("reference") or "",
+                st.dataframe([{"#": b["id"], "type": b["type"], "what": b["title"],
+                               "from": b["start_date"], "to": b.get("end_date") or "",
+                               "price": b["cost"], "ref": b.get("reference") or "",
                                "document": b.get("source_doc") or ""} for b in view["bookings"]],
-                             hide_index=True, use_container_width=True)
+                             hide_index=True, width="stretch")
             else:
                 st.caption("No bookings yet.")
         with tab_budget:
@@ -197,6 +230,7 @@ with right:
             cols[2].metric("Total", f"{budget['total']:.2f} {cur}")
             cols[3].metric("Remaining", "no budget" if budget["remaining"] is None
                            else f"{budget['remaining']:.2f} {cur}")
-            st.bar_chart({c: budget["by_category"][c] for c in CATEGORIES}, stack=True)
+            st.bar_chart([{"category": c, **budget["by_category"][c]} for c in CATEGORIES],
+                         x="category", y=["committed", "estimated"], stack=True)
             st.caption("Committed: bookings and amounts you gave. Estimated: the AI's ranges, "
                        "counted at their middle.")
