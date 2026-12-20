@@ -132,6 +132,10 @@ with st.sidebar:
     st.caption("Documents are stored with your trips, and the AI provider reads their text "
                "when it needs them.")
 
+# Created at the top level, not inside a column: only then does Streamlit pin it to the bottom
+# of the screen.
+prompt = st.chat_input("Plan a trip, or change one", submit_mode="disable")
+
 left, right = st.columns([1, 1])
 
 with left:
@@ -142,11 +146,12 @@ with left:
                     for line in message["tools"]:
                         st.text(line)
             st.markdown(message["content"])
-    if prompt := st.chat_input("Plan a trip, or change one", submit_mode="disable"):
+    if prompt:
         chat["questions"].clear()  # a new message drops the open questions: no old button acts
         chat["messages"].append({"role": "user", "content": prompt, "tools": []})
         with st.chat_message("user"):
             st.markdown(prompt)
+        trips_before = {t["id"] for t in ctx.repo.trips()}
         turn = agent.Turn()
         with st.chat_message("assistant"):
             with st.status("Working...") as status:
@@ -164,6 +169,11 @@ with left:
                 status.update(label=f"Tool calls: {len(turn.log)}", state="complete", expanded=False)
             response = turn.reply or turn.note or ""
             st.markdown(response)
+        # A trip created during this turn becomes the selected one. This runs before the
+        # selectbox below is created, so writing its key here is allowed.
+        new_trips = [t for t in ctx.repo.trips() if t["id"] not in trips_before]
+        if new_trips:
+            st.session_state["trip_id"] = new_trips[-1]["id"]
         chat["messages"].append({"role": "assistant", "content": response, "tools": turn.log})
         persist()
     for question in list(chat["questions"]):
