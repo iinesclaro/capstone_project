@@ -1,5 +1,9 @@
 # Voyager AI
 
+**[Try Voyager AI – Live Web App](https://voyagerai-travel-planner.streamlit.app)**
+
+> **Note:** The deployed demo is publicly accessible. Do not enter sensitive personal information or upload confidential documents.
+
 An AI travel planner. Chat with an agent to create trips, build and adjust itineraries, record the bookings you have already made, and keep track of your budget.
 
 Voyager AI **plans, it does not book**: no purchases, no commissions, no live prices. What sets it apart is that the plan is grounded in *your* documents (flight and hotel confirmations, notes) and every date, time, price and sum is **re-checked by code after each change**, never by the model.
@@ -41,11 +45,12 @@ Run the terminal version:
 uv run capstone-project
 ```
 
-Run the web app *(currently being fixed, see TODO)*:
+Run the web app:
 
 ```bash
-uv run streamlit run app.py
+uv run --no-sync streamlit run app.py
 ```
+`--no-sync` tells `uv` not to check or modify the environment's dependencies before launching Streamlit. Just make sure you've already run `uv sync` after cloning or changing dependencies.
 
 Run the tests (none reach the network):
 
@@ -143,7 +148,7 @@ Hard rule violations are refused and nothing is saved; softer problems (an overl
 - [X] CLI with document upload and resumable conversations
 - [X] Claude and Gemini adapters, Langfuse tracing
 - [X] Test suite for the core (agent, tools, verify, storage, llm, config, CLI)
-- [ ] **Fix and finish the Streamlit app** (field names, imports, conversation resume)
+- [X] **Fix and finish the Streamlit app** (field names, imports, conversation resume)
 - [ ] Write `docs/TOOLS.md`, `tests/test_tracing.py` and `tests/test_app.py`
 - [ ] Remove the placeholder in `src/capstone_project/__init__.py`
 - [ ] Deployment instructions
