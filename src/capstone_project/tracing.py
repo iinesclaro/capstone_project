@@ -1,5 +1,6 @@
 """Tracing with the Langfuse SDK, the only module that imports it: one trace per message."""
 
+import atexit
 import contextlib
 from collections.abc import Iterator
 from typing import Any
@@ -15,10 +16,14 @@ from langfuse import (
 
 from capstone_project import config
 
+_exit_hook = False  # shutdown() is registered with atexit once per process, however often setup() runs
+
 
 def setup() -> None:
     """At start: the process's one Langfuse client, which get_client() returns from now on.
-    A second call, with the same key, gets the same one."""
+    A second call, with the same key, gets the same one. The first call also arranges for the
+    traces still waiting to be sent to be flushed when the process exits (CLI and Streamlit)."""
+    global _exit_hook
     Langfuse(
         # Stand-in keys when there are none: without a key, every get_client() warns.
         public_key=config.LANGFUSE_PUBLIC_KEY or "none",
@@ -27,6 +32,9 @@ def setup() -> None:
         environment=config.LANGFUSE_ENVIRONMENT,
         tracing_enabled=config.TRACING,
     )
+    if not _exit_hook:
+        atexit.register(shutdown)
+        _exit_hook = True
 
 
 def _content(value: Any) -> Any:
@@ -110,6 +118,9 @@ def trace_id(turn: LangfuseAgent) -> str | None:
     """The trace id in hex, as Langfuse searches for it. None when nothing is recorded."""
     return turn.trace_id if turn.trace_id.strip("0") else None
 
+
 def shutdown() -> None:
-    """At exit: send whatever is still waiting to be sent."""
-    get_client().flush()
+    """At exit (registered by setup()): send whatever is still waiting to be sent. Safe to call
+    more than once, and never raises: a failed flush must not hide the program's own exit."""
+    with contextlib.suppress(Exception):
+        get_client().flush()

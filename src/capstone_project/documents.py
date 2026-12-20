@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from capstone_project import config
 
 if TYPE_CHECKING:
-    from capstone_project.storage import DocStore
+    from capstone_project.storage import Doc, DocStore
 
 
 def read_text(name: str, data: bytes) -> str:
@@ -31,32 +31,34 @@ class DocumentIndex:
     MongoDB when the trips do). Each document is stored whole under its name; uploading a
     document with an existing name replaces it."""
 
-    def __init__(self, store: "DocStore", user_id):
+    def __init__(self, store: "DocStore", user_id: str) -> None:
         self.store, self.user_id = store, user_id
 
-    def _rows(self, name=None):
+    def _rows(self, name: str | None = None) -> "list[Doc]":
         where: dict[str, Any] = {"user_id": self.user_id}
         if name is not None:
             where["name"] = name
         return self.store.find("documents", where)
 
-    def names(self):
+    def names(self) -> list[str]:
+        """The names of the user's documents, sorted."""
         return sorted({r["name"] for r in self._rows()})
 
-    def text(self, name):
+    def text(self, name: str) -> str | None:
+        """The whole text of a document, or None if there is none with that name."""
         rows = self._rows(name)
         return rows[0]["text"] if rows else None
-    
-    def add(self, name, text):
+
+    def add(self, name: str, text: str) -> None:
         """Store a document whole, replacing one of the same name."""
         self.remove(name)
         self.store.insert("documents", {"user_id": self.user_id, "name": name, "text": text})
 
-    def remove(self, name):
+    def remove(self, name: str) -> None:
         for row in self._rows(name):
             self.store.delete("documents", row["id"])
 
-    def mentions_amount(self, name, amount):
+    def mentions_amount(self, name: str, amount: float) -> bool:
         """Whether the document writes this amount: 249, 249.00, 249,00, 1,249.50 or 1.249,50."""
         text = self.text(name)
         if text is None:

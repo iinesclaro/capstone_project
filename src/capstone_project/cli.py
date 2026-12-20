@@ -1,4 +1,3 @@
-
 """ Terminal Interface (CLI): allows the user to interact with the agent through the terminal rather than through a web interface. """
 
 import argparse
@@ -11,13 +10,14 @@ from pathlib import Path
 
 from capstone_project import agent, config, documents, llm, tools, tracing
 from capstone_project.context import make_context
+from capstone_project.conversations import Conversations
 
 COMMANDS = {
     "/help": "display this list of available commands",
     "/data": "display the data stored by the tools",
     "/upload": "add a document the agent can read: /upload <path> (.txt, .md, .csv, .json or .pdf)",
     "/docs": "list the uploaded documents",
-    "/clear": "reset the conversation without deleting stored data",
+    "/clear": "start a new conversation without deleting stored data (the last one is otherwise resumed on start)",
     "/quit": "exit"
 }
 
@@ -102,14 +102,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No API key detected. Copy the .env.example file, change it to .env and fill in {config.KEY_NAME}.")
         return 1 # indicates the execution was unsucessful
     
-    tracing.setup() # configures tracing
+    tracing.setup() # configures tracing (and flushes the traces when the program exits)
     ctx = make_context("default") # creates the storage system used to save and retrieve data
     model = llm.make_model(tools.DECLARATIONS) # creates the model and provides it with the available tool declarations so it knows which ones are available, what they do and the arguments they accept
+    conversations = Conversations(ctx.repo.store, "default") # the conversations kept in the database
 
     previous_id: str | None = None
     conversation_id = uuid.uuid4().hex # generates a unique identifier for the whole conversation
 
     print("The agent is ready - model: ", config.MODEL)
+    resumed = conversations.resume(model) # carries on where the last run stopped
+    if resumed is not None:
+        previous_id, conversation_id = resumed["previous_id"], resumed["id"]
+        if previous_id is not None:
+            print("Resumed your last conversation. Type /clear to start a new one.")
     print("Type /help for available commands.")
     while True:
         try:
@@ -145,6 +151,7 @@ def main(argv: list[str] | None = None) -> int:
             elif command == "/clear": # resets the conversation identifiers
                 previous_id = None
                 conversation_id = uuid.uuid4().hex
+                conversations.save(model, conversation_id, None, [], []) # saved empty: a restart must not bring the old one back
                 print("\nNew conversation: the data remains")
             else:
                 print(f"\nUnknown command: {command}. Type /help to see all the commands.")
@@ -176,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
 
                 previous_id = None
                 conversation_id = uuid.uuid4().hex
+                conversations.save(model, conversation_id, None, [], [])
                 print("\nThe stored conversation is gone, or the model name is unknown: the next message starts a new conversation.")
 
             print("\nAny tool lines above already happened. Check /data before sending it again.")
@@ -185,3 +193,4 @@ def main(argv: list[str] | None = None) -> int:
         if options.trace and turn.trace_id:
             print(f"\ntrace {turn.trace_id}")
         previous_id = turn.last_id
+        conversations.save(model, conversation_id, previous_id, [], []) # so that a restart can carry on from here

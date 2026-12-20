@@ -1,7 +1,9 @@
+
 """ AI access layer of the agent: only module that imports a provider SDK. The interface the loop uses, one adapter per provider, make_model() and explain(). Tests use a scripted Model instead of calling a real provider. """
 
 import json
 import logging
+from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -129,7 +131,16 @@ class GeminiModel:
 
 
 MAX_TOKENS = 16_000  # Claude requires it; the thinking counts toward it
-STATUS = {"end_turn": "completed", "tool_use": "requires_action", "refusal": "refusal"}
+MAX_PAUSES = 5  # how many times one reply may be continued after a pause_turn
+MAX_SAVED = 50  # conversations states kept in memory: a turn uses at most MAX_ROUNDS + 1
+STATUS = {
+    "end_turn": "completed",
+    "stop_sequence": "completed",
+    "tool_use": "requires_action",
+    "refusal": "refusal",
+    "max_tokens": "incomplete",  # the reply was cut: the agent reports it as no answer
+    "pause_turn": "incomplete",  # only if the continuations below ran out
+}
 NOT_RUN = {"error": "Not run: the turn ended before this call ran."}
 # What a Claude reply id names: the system prompt, the messages, the calls still without a result.
 Saved = tuple[str, list[MessageParam], list[str]]
@@ -137,7 +148,8 @@ Saved = tuple[str, list[MessageParam], list[str]]
 
 class ClaudeModel:
     """The Messages API keeps nothing, so this class keeps what Gemini's server keeps: each
-    reply's conversation, by the reply's id. Every request sends all of it."""
+    reply's conversation, by the reply's id. Every request sends all of it. Only the latest
+    MAX_SAVED replies are kept: the loop and the interfaces only ever continue from a recent one."""
 
     def __init__(self, client: anthropic.Anthropic, model: str, declarations: list[dict[str, Any]]):
         self.client = client
@@ -148,7 +160,29 @@ class ClaudeModel:
         ]
         if config.WEB_SEARCH:
             self.tools.append({"type": "web_search_20250305", "name": "web_search"})
-        self.saved: dict[str, Saved] = {}
+        self.saved: OrderedDict[str, Saved] = OrderedDict()  # oldest first
+
+    def _remember(self, reply_id: str, saved: Saved) -> None:
+        """Keeps a reply's conversation, and forgets the oldest ones beyond MAX_SAVED."""
+        self.saved[reply_id] = saved
+        while len(self.saved) > MAX_SAVED:
+            self.saved.popitem(last=False)
+
+    def export(self, reply_id: str) -> dict[str, Any] | None:
+        """The conversation a reply id names, as plain JSON-safe data (None if it is not kept)."""
+        saved = self.saved.get(reply_id)
+        if saved is None:
+            return None
+        system, messages, waiting = saved
+        return {
+            "system": system,
+            "messages": json.loads(json.dumps(messages, default=_plain)),
+            "waiting": waiting,
+        }
+
+    def restore(self, reply_id: str, state: dict[str, Any]) -> None:
+        """The reverse of export(): after this, reply_id can be continued as if it had just been made."""
+        self._remember(reply_id, (state["system"], state["messages"], list(state["waiting"])))
 
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply:
         _log_request(previous_id, instruction, len(self.tools), text)
@@ -171,30 +205,51 @@ class ClaudeModel:
         system, history, _ = self.saved[previous_id] if previous_id else (instruction, [], [])
         messages: list[MessageParam] = [*history, {"role": "user", "content": blocks}]
         with tracing.model_call("messages.create", self.model, blocks) as generation:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                system=system,  # the conversation's first: a new one voids the thinking sent back
-                tools=self.tools,
-                messages=messages,
-                output_config={"effort": config.EFFORT},  # thinking is on by default: how much
-            )
-            content = response.content
+            produced: list[Any] = []  # everything the model wrote for this message, pauses included
+            tokens_in = tokens_out = 0
+            for _ in range(MAX_PAUSES + 1):
+                # After a pause_turn the request is sent again with what was written so far as the
+                # last (assistant) message: the model carries on from there.
+                sent: list[MessageParam] = (
+                    messages if not produced
+                    else [*messages, {"role": "assistant", "content": produced}]
+                )
+                response = self.client.messages.create(
+                    model=self.model,
+                    max_tokens=MAX_TOKENS,
+                    system=system,  # the conversation's first: a new one voids the thinking sent back
+                    tools=self.tools,
+                    messages=sent,
+                    output_config={"effort": config.EFFORT},  # thinking is on by default: how much
+                )
+                produced.extend(response.content)
+                tokens_in += response.usage.input_tokens
+                tokens_out += response.usage.output_tokens  # the thinking included
+                if response.stop_reason != "pause_turn":
+                    break
+            content = produced
             status = STATUS.get(response.stop_reason or "", "incomplete")
-            calls = [Call(b.id, b.name, dict(b.input)) for b in content if b.type == "tool_use"]
+            calls = [Call(b.id, b.name, dict(b.input)) for b in response.content if b.type == "tool_use"]
             text = "".join(b.text for b in content if b.type == "text").strip()
-            usage = response.usage  # output_tokens is what is billed, the thinking included
-            tracing.model_result(
-                generation, response.model, text, calls, usage.input_tokens, usage.output_tokens
-            )
-        if content and status != "refusal":  # sent back as it came, thinking blocks included
+            tracing.model_result(generation, response.model, text, calls, tokens_in, tokens_out)
+        still_paused = response.stop_reason == "pause_turn"
+        if content and status != "refusal" and not still_paused:
+            # sent back as it came, thinking blocks included
             answer: MessageParam = {"role": "assistant", "content": content}
-            self.saved[response.id] = (system, [*messages, answer], [call.id for call in calls])
-        else:  # a refused or empty reply is never sent back: the API joins the user turns around it
-            self.saved[response.id] = (system, messages, [])  # a refused message stays until /clear
+            self._remember(response.id, (system, [*messages, answer], [call.id for call in calls]))
+        else:  # a refused, empty or still-paused reply is never sent back
+            self._remember(response.id, (system, messages, []))  # a refused message stays until /clear
         reply = Reply(response.id, calls if status == "requires_action" else [], text, status)
         _log_reply(reply)
         return reply
+
+
+def _plain(block: Any) -> Any:
+    """json.dumps(default=): the SDK's response blocks as the dicts the API accepts back. Fields
+    that are None are left out: they are optional, and the API may refuse a null."""
+    if hasattr(block, "model_dump"):
+        return block.model_dump(mode="json", exclude_none=True)
+    raise TypeError(f"Cannot save a {type(block).__name__}")
 
 
 def _result_block(call_id: str, value: dict[str, Any]) -> ContentBlockParam:
@@ -210,6 +265,24 @@ def make_model(declarations: list[dict[str, Any]]) -> Model:
         client = anthropic.Anthropic(api_key=config.API_KEY, open_telemetry=False)
         return ClaudeModel(client, config.MODEL, declarations)
     return GeminiModel(genai.Client(api_key=config.API_KEY), config.MODEL, declarations)
+
+
+def export_state(model: Model, reply_id: str | None) -> dict[str, Any] | None:
+    """What must be saved to continue from reply_id in a new process. Gemini's server keeps the
+    conversation, so only Claude has any."""
+    if reply_id is not None and isinstance(model, ClaudeModel):
+        return model.export(reply_id)
+    return None
+
+
+def restore_state(model: Model, reply_id: str | None, state: dict[str, Any] | None) -> bool:
+    """Make reply_id continuable in this process. False: it cannot be (Claude, with no state)."""
+    if reply_id is None or not isinstance(model, ClaudeModel):
+        return True
+    if not state:
+        return False
+    model.restore(reply_id, state)
+    return True
 
 
 def explain(error: Exception) -> str:
