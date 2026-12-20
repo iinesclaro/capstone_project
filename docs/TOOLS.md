@@ -20,7 +20,7 @@
 | `get_trip` | `TripRef` | No | No | Includes itinerary and booking count |
 | `list_trips` | `NoArguments` | No | No | Includes `preferences` in brief rows |
 | `update_trip` | `UpdateTrip` | Yes | No | Rejects empty changes; date shifts surface in `issues` |
-| `delete_trip` | `TripRef` | Yes | Yes (`ASK_FIRST`) | Deletes trip, bookings, and itinerary |
+| `delete_trip` | `TripRef` | Yes | Yes (`ASK_FIRST`) | Deletes trip, bookings, itinerary and the documents only its bookings use (`source_doc`); documents shared with another trip or used by no booking stay |
 | `get_itinerary` | `TripRef` | No | No | Returns `_plan()` |
 | `update_itinerary` | `UpdateItinerary` | Yes | No | Atomic batch; `add` requires `title, kind, day, start, end` |
 | `create_booking` | `CreateBooking` | Yes | No | Runs `_checks()` including `source_doc` amount check |

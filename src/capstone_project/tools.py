@@ -185,6 +185,18 @@ def update_trip(context: Context, args: UpdateTrip) -> Result:
     saved = context.repo.update_trip(trip["id"], changes) or merged
     return {"saved": True, **_plan(context, saved)}  # items outside the new dates show as issues
 
+def _trip_documents(context: Context, trip: Trip) -> list[str]:
+    """The uploaded documents only this trip uses: named as source_doc by its bookings and by
+    no booking of another trip. Documents no booking points at are never included."""
+    used = {b["source_doc"] for b in context.repo.bookings(trip["id"]) if b.get("source_doc")}
+    elsewhere = {
+        b["source_doc"]
+        for other in context.repo.trips()
+        if other["id"] != trip["id"]
+        for b in context.repo.bookings(other["id"])
+        if b.get("source_doc")
+    }
+    return sorted((used - elsewhere) & set(context.docs.names()))
 
 def delete_trip(context: Context, args: TripRef, confirm: Confirm) -> Result:
     trip, error = resolve(context, args)
@@ -192,13 +204,16 @@ def delete_trip(context: Context, args: TripRef, confirm: Confirm) -> Result:
         return error or {}
     itinerary = context.repo.itinerary(trip["id"])
     n_items = len(context.repo.items(itinerary["id"])) if itinerary else 0
+    docs = _trip_documents(context, trip)
     dest = trip.get("trip_destination") or "unknown"
     question = (
         f"Delete the trip to {dest} ({trip['start_date']} to "
         f"{trip['end_date']}) with its {len(context.repo.bookings(trip['id']))} booking(s) and "
-        f"its itinerary of {n_items} item(s)? This cannot be undone."
+        f"its itinerary of {n_items} item(s)"
+        + (f" and its uploaded document(s) {', '.join(docs)}" if docs else "")
+        + "? This cannot be undone."
     )
-    
+
     approved = confirm(question)
     tracing.confirmation(question, approved)
     if approved is None:
@@ -210,7 +225,9 @@ def delete_trip(context: Context, args: TripRef, confirm: Confirm) -> Result:
             "Do not ask again unless the user asks you to.",
         }
     context.repo.delete_trip(trip["id"])
-    return {"deleted": _brief(trip)}
+    for name in docs:
+        context.docs.remove(name)
+    return {"deleted": _brief(trip), "documents_deleted": docs}
 
 
 # --- itineraries -------------------------------------------------------------------------

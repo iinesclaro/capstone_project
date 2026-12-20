@@ -132,3 +132,46 @@ def test_read_document_lists_the_documents_or_reads_one_in_full(ctx):
     assert run(ctx, "read_document", {})["documents"] == ["hotel.txt"]
     assert "389.00" in run(ctx, "read_document", {"name": "hotel.txt"})["content"]
     assert run(ctx, "read_document", {"name": "nope.txt"})["error"].startswith("No document")
+
+ROME = {"trip_destination": "Rome", "start_date": "2027-08-01", "end_date": "2027-08-07"}
+
+
+def test_deleting_a_trip_deletes_only_the_documents_of_its_bookings(ctx):
+    run(ctx, "create_booking", HOTEL)  # Lisbon, from hotel.txt
+    ctx.docs.add("rome.txt", "Hotel Roma. Total paid: 120.00 EUR.")
+    ctx.docs.add("notes.txt", "Packing list, no booking uses this.")
+    run(ctx, "create_trip", ROME)
+    run(ctx, "create_booking", {"type": "accommodation", "title": "Hotel Roma",
+                                "start_date": "2027-08-01", "cost": 120,
+                                "source_doc": "rome.txt", "trip_ref_destination": "rome"})
+    questions = []
+
+    def yes(question):
+        questions.append(question)
+        return True
+
+    result = run(ctx, "delete_trip", {"trip_ref_destination": "lisbon"}, yes)
+
+    assert "hotel.txt" in questions[0] and "rome.txt" not in questions[0]
+    assert result["documents_deleted"] == ["hotel.txt"]
+    assert ctx.docs.names() == ["notes.txt", "rome.txt"]
+    assert [t["trip_destination"] for t in ctx.repo.trips()] == ["Rome"]
+
+
+def test_a_document_another_trip_also_uses_is_kept(ctx):
+    run(ctx, "create_booking", HOTEL)
+    run(ctx, "create_trip", ROME)
+    run(ctx, "create_booking", {**HOTEL, "start_date": "2027-08-01", "end_date": "2027-08-03",
+                                "trip_ref_destination": "rome"})  # same hotel.txt
+
+    result = run(ctx, "delete_trip", {"trip_ref_destination": "lisbon"}, lambda q: True)
+
+    assert result["documents_deleted"] == []
+    assert ctx.docs.names() == ["hotel.txt"]
+
+
+def test_a_declined_trip_deletion_keeps_the_documents(ctx):
+    run(ctx, "create_booking", HOTEL)
+
+    assert run(ctx, "delete_trip", {})["deleted"] is False
+    assert ctx.docs.names() == ["hotel.txt"] and ctx.repo.trips()
