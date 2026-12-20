@@ -462,8 +462,8 @@ TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {
     "delete_trip": (
         TripRef,
         delete_trip,
-        "Ask the user to delete a trip with its bookings and itinerary. "
-        "The user answers outside this conversation.",
+        "Ask the user to delete a trip with its bookings, itinerary and the uploaded documents "
+        "only that trip uses. The user answers outside this conversation.",
     ),
     "get_itinerary": (
         TripRef,
