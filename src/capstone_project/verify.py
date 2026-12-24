@@ -255,7 +255,7 @@ def verify(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[Issue
             need = b.get("travel_minutes_from_previous")
             if need is not None and gap < need:
                 issue("travel_too_tight",
-                      f"{day}: {gap} min between #{a['id']} and #{b['id']}, about {need} min of "
+                      f"{day}: {gap} min between {a['title']} and {b['title']}, about {need} min of "
                       "travel needed", a["id"], b["id"])
     summary = budget_summary(trip, items, bookings)
     if summary["over_budget"]:

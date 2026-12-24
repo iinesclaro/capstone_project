@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from capstone-project!")
+""" Voyager AI: AI Travel Planner. """

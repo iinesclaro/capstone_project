@@ -1,73 +1,88 @@
-"""The web page: the same agent as the terminal. Chat, uploads, trip overview, itinerary,
-bookings and a budget dashboard, for one user at a time.
-Run: uv run streamlit run app.py"""
+"""The web page: the same agent as the terminal. Run: uv run streamlit run app.py"""
 
 import hashlib
-import json
 import uuid
-from typing import Any
 
 import streamlit as st
+import folium
+from streamlit_folium import st_folium
 
-from capstone_project import agent, config, documents, llm, tools, tracing
+from capstone_project import actions, agent, config, documents, llm, tools, tracing, ui
 from capstone_project.context import make_context, plan_view
 from capstone_project.conversations import Conversations
-from capstone_project.storage import DocStore, make_docstore
+from capstone_project.storage import make_docstore
 from capstone_project.verify import CATEGORIES
+from dotenv import load_dotenv
+
+load_dotenv()
 
 st.set_page_config(page_title="Voyager AI", page_icon="🧭", layout="wide")
-st.title("Voyager AI")
+st.markdown(ui.CSS, unsafe_allow_html=True)
+st.title("🧭 Voyager AI")
 if not config.API_KEY:
-    st.error(f"No API key: set {config.KEY_NAME} in .env, or in the host's secrets when deployed.")
+    st.error(f"No API key: set {config.KEY_NAME} in .env or in the host's secrets.")
     st.stop()
-st.caption("You are talking to an AI system, not a person. It plans; it does not book anything. "
-           "The tool lines are what was done, and the checks are run by code.")
+
+PROVIDER_NAME = {"anthropic": "Anthropic (Claude)", "google": "Google (Gemini)"}[config.PROVIDER]
+KEPT = config.TRACE_RETENTION or "as long as the tracing project's retention setting allows"
+PRIVACY = f"""
+**You are talking to an AI system, not a person.** It can be wrong: check prices, times and
+opening hours before you rely on them. It plans and does not book.
+
+- **Stored:** your ID, trips, itineraries, bookings, documents and conversations, until you delete them.
+- **Used for:** planning your trips, with your agreement.
+- **Sent to:** {PROVIDER_NAME} (messages and the documents it reads, plus web searches it makes),
+  the app's host and database, and Langfuse for monitoring. These may process data outside the EU.
+  Maps load from a third-party map service.
+- **Monitoring:** timing, token counts and errors are recorded. Message and document text is
+  {"**also recorded**" if config.TRACE_CONTENT else "not recorded"}. Traces are kept {KEPT}.
+- **Your rights:** download or delete your data in the sidebar. Contact: {config.CONTACT}.
+  You can complain to the CNPD, Portugal's data protection authority.
+- There is no password. Anyone with your ID or page link can see your data. Do not upload
+  passports, health or payment details.
+"""
+
+if not st.session_state.get("consent"):
+    st.info(PRIVACY)
+    if st.button("Agree and start planning", type="primary"):
+        st.session_state.consent = True
+        st.rerun()
+    st.stop()
+
 tracing.setup()
 
 
 @st.cache_resource
-def get_store() -> DocStore:
-    return make_docstore()  # one connection to the data per process, not one per run
+def get_store():
+    return make_docstore()
 
 
-def question_key(prefix: str, question: str) -> str:
-    digest = hashlib.sha256(question.encode("utf-8")).hexdigest()[:12]
-    return f"{prefix}_{digest}"
+def question_key(prefix, question):
+    return f"{prefix}_{hashlib.sha256(question.encode()).hexdigest()[:12]}"
 
 
 with st.sidebar:
-    st.subheader("You")
-    user = st.text_input("Your name or ID", value="demo", help="Your trips are kept under it. "
-                         "There is no password: do not use this for private data on a shared server.")
-    user = user.strip() or "demo"
+    st.caption("🤖 AI system. It plans; it does not book.")
+    st.session_state.setdefault("user", st.query_params.get("u") or "demo")
+    user = st.text_input("Traveller ID", key="user",
+                         help="Keep it private: it opens your trips.").strip() or "demo"
+    st.query_params["u"] = user
 
-# One dict per user, read once per run: switching user starts their own conversation, or resumes
-# the one saved in the database (after a restart or a browser refresh).
 if st.session_state.get("chat", {}).get("user") != user:
     st.session_state.pop("trip_id", None)
-    new_model = llm.make_model(tools.DECLARATIONS)
-    new_conversations = Conversations(get_store(), user)
-    new_chat: dict[str, Any] = {
-        "user": user,
-        "model": new_model,
-        "ctx": make_context(user, get_store()),
-        "conversations": new_conversations,
-        "id": uuid.uuid4().hex,
-        "previous_id": None,
-        "messages": [],
-        "questions": {},  # question: (tool, arguments), for each question waiting for a click
-        "answers": [],  # the clicks' result lines, sent in front of the next message
-    }
-    if (resumed := new_conversations.resume(new_model)) is not None:
-        new_chat.update(id=resumed["id"], previous_id=resumed["previous_id"],
-                        messages=resumed["messages"], answers=resumed["answers"])
-    st.session_state.chat = new_chat
+    model = llm.make_model(tools.DECLARATIONS)
+    conversations = Conversations(get_store(), user)
+    new = {"user": user, "model": model, "ctx": make_context(user, get_store()),
+           "conversations": conversations, "id": uuid.uuid4().hex, "previous_id": None,
+           "messages": [], "questions": {}, "answers": [], "undo": None}
+    if (resumed := conversations.resume(model)) is not None:
+        new.update({k: resumed[k] for k in ("id", "previous_id", "messages", "answers")})
+    st.session_state.chat = new
 chat = st.session_state.chat
 ctx = chat["ctx"]
 
 
-def persist() -> None:
-    """Save the conversation, so that a restart can carry on from here."""
+def persist():
     try:
         chat["conversations"].save(chat["model"], chat["id"], chat["previous_id"],
                                    chat["messages"], chat["answers"])
@@ -75,172 +90,241 @@ def persist() -> None:
         st.warning(f"The conversation could not be saved: {error}")
 
 
-with st.sidebar:
-    if st.button("New conversation", help="Your trips and documents are kept."):
-        chat.update(id=uuid.uuid4().hex, previous_id=None, messages=[], questions={}, answers=[])
-        persist()  # saved empty: a restart must not bring the old one back
-
-
-def run_tool(name: str, arguments: dict[str, Any]) -> tools.Result:
-    def confirm(question: str) -> None:  # a page cannot wait for a click: keep the question
-        chat["questions"][question] = (name, arguments)
-
-    return tools.run_tool(name, arguments, ctx, confirm)
-
-
-def answer(question: str, yes: bool) -> None:
-    """A click: the code runs the tool again with the user's answer. The model is not asked."""
-    if (call := chat["questions"].pop(question, None)) is None:
-        return
-    name, arguments = call
-    said = "Yes" if yes else "No"
-    with tracing.agent_turn(said, chat["id"]) as root:
-        with tracing.tool_call(name, "click", arguments) as span:
-            # The question is rebuilt from the data: if it changed, it differs, so no delete.
-            result = tools.run_tool(name, arguments, ctx, lambda q: yes and q == question)
-            tracing.tool_result(span, result)
-        line = f"Answered {said} to: {question} Result: {json.dumps(result)[:300]}"
-        tracing.end_turn(root, "answer", 0, line)
+def note(line):
     chat["messages"].append({"role": "assistant", "content": line, "tools": []})
     chat["answers"].append(line)
     persist()
 
 
+def run_tool(name, arguments):
+    def confirm(question):  # a page cannot wait for a click: keep the question
+        chat["questions"][question] = (name, arguments)
+
+    return tools.run_tool(name, arguments, ctx, confirm)
+
+
+def answer(question, yes):
+    if (call := chat["questions"].pop(question, None)) is None:
+        return
+    if yes:
+        chat["undo"] = None  # a confirmed deletion is final
+    note(actions.confirm_click(ctx, *call, question, yes, chat["id"]))
+
+
+def undo():
+    actions.restore(get_store(), user, chat["undo"])
+    chat["undo"] = None
+    note("I undid the last change to the plan.")
+
+
+def erase():
+    actions.erase(get_store(), user)
+    st.session_state.pop("chat", None)
+    st.session_state.user = f"guest-{uuid.uuid4().hex[:12]}"
+    st.session_state.sure = False
+
+
 with st.sidebar:
-    st.subheader("Your documents")
-    st.caption("Flight confirmations, hotel reservations, insurance, other booking papers: "
-               ".txt, .md, .csv, .json or .pdf.")
-    uploads = st.file_uploader("Add documents", accept_multiple_files=True,
-                               type=["txt", "md", "csv", "json", "pdf"], key=f"uploader-{user}")
+    if st.button("New conversation", width="stretch"):
+        chat.update(id=uuid.uuid4().hex, previous_id=None, messages=[], questions={}, answers=[])
+        persist()
+    st.button("↩️ Undo last change", on_click=undo, disabled=not chat["undo"], width="stretch")
+    st.subheader("Travel documents")
+    uploads = st.file_uploader(
+    "Add flight or hotel confirmations (max. 5 MB per file)",
+    accept_multiple_files=True,
+    type=["txt", "md", "csv", "json", "pdf"],
+    key=f"uploader-{user}",
+    max_upload_size=5)
     for upload in uploads or []:
         if upload.name in ctx.docs.names():
-            st.caption(f"{upload.name}: already uploaded.")
             continue
         try:
-            with st.spinner(f"Reading {upload.name}"):
-                text = documents.read_text(upload.name, upload.getvalue())
-            if not text.strip():  # e.g. a scanned PDF: there is no text layer to read
-                st.warning(f"{upload.name} has no readable text (a scanned PDF needs OCR): "
-                           "nothing was stored.")
+            text = documents.read_text(upload.name, upload.getvalue())
+            if not text.strip():
+                st.warning(f"{upload.name} has no readable text, so it was not stored.")
                 continue
             ctx.docs.add(upload.name, text)
-            st.success(f"{upload.name}: uploaded ({len(text)} characters).")
-        except Exception as error:  # noqa: BLE001 - shown to the user, nothing else to do
+            st.success(f"{upload.name} uploaded.")
+        except Exception as error:  # noqa: BLE001 - shown to the user
             st.error(f"{upload.name}: {error}")
     for name in ctx.docs.names():
-        st.text(f"• {name}")
-    st.caption("Documents are stored with your trips, and the AI provider reads their text "
-               "when it needs them.")
+        st.text(f"📄 {name}")
+    with st.expander("Privacy and your data"):
+        st.markdown(PRIVACY)
+        st.download_button("Download my data", actions.export(get_store(), user),
+                           "my-voyager-data.json", "application/json")
+        sure = st.checkbox("Permanently delete everything", key="sure")
+        st.button("Delete my data", disabled=not sure, on_click=erase)
 
-# Created at the top level, not inside a column: only then does Streamlit pin it to the bottom
-# of the screen.
-prompt = st.chat_input("Plan a trip, or change one", submit_mode="disable")
-
-left, right = st.columns([1, 1])
+prompt = st.chat_input("Where to next?", submit_mode="disable")
+left, right = st.columns([2, 3], gap="large")
 
 with left:
+    if not chat["messages"] and not prompt:
+        st.subheader("Where to next?")
+        for idea in ("Plan a long weekend in Porto", "A week in Japan with food and temples",
+                     "What is in my uploaded documents?"):
+            if st.button(idea, width="stretch"):
+                prompt = idea
     for message in chat["messages"]:
         with st.chat_message(message["role"]):
             if message["tools"]:
-                with st.expander(f"Tool calls: {len(message['tools'])}"):
+                with st.expander(f"What I did ({len(message['tools'])} steps)"):
                     for line in message["tools"]:
                         st.text(line)
             st.markdown(message["content"])
     if prompt:
-        chat["questions"].clear()  # a new message drops the open questions: no old button acts
+        chat["questions"].clear()
         chat["messages"].append({"role": "user", "content": prompt, "tools": []})
         with st.chat_message("user"):
             st.markdown(prompt)
-        trips_before = {t["id"] for t in ctx.repo.trips()}
+        before = actions.snapshot(get_store(), user)
         turn = agent.Turn()
         with st.chat_message("assistant"):
-            with st.status("Working...") as status:
+            with st.status("Planning...") as status:
                 try:
-                    agent.ask(chat["model"], "\n".join([*chat["answers"], prompt]),
+                    agent.ask(chat["model"], actions.compose(chat["answers"], prompt),
                               chat["previous_id"], run_tool, config.MAX_ROUNDS, turn,
                               on_log=status.text, conversation_id=chat["id"])
                     chat["previous_id"] = turn.last_id
                     chat["answers"].clear()
-                except Exception as error:  # noqa: BLE001 - explain() re-raises anything that is a bug
+                except Exception as error:  # noqa: BLE001 - explain() re-raises bugs
                     turn.note = llm.explain(error)
                     if getattr(error, "status_code", None) == 404 and chat["previous_id"]:
                         chat["previous_id"], chat["id"] = None, uuid.uuid4().hex
-                        turn.note = "The stored conversation is gone: the next message starts a new one."
-                status.update(label=f"Tool calls: {len(turn.log)}", state="complete", expanded=False)
+                        turn.note = "That conversation is gone. Send your message again."
+                status.update(label="Done", state="complete", expanded=False)
             response = turn.reply or turn.note or ""
             st.markdown(response)
-        # A trip created during this turn becomes the selected one. This runs before the
-        # selectbox below is created, so writing its key here is allowed.
-        new_trips = [t for t in ctx.repo.trips() if t["id"] not in trips_before]
-        if new_trips:
-            st.session_state["trip_id"] = new_trips[-1]["id"]
+        if actions.snapshot(get_store(), user) != before:
+            chat["undo"] = before
+        old_ids = {t["id"] for t in before["trips"]}
+        if new_ids := [t["id"] for t in ctx.repo.trips() if t["id"] not in old_ids]:
+            st.session_state.trip_id = new_ids[-1]
         chat["messages"].append({"role": "assistant", "content": response, "tools": turn.log})
         persist()
+        st.rerun()  # redraws the undo button
     for question in list(chat["questions"]):
         st.warning(question)
         yes, no = st.columns(2)
-        yes.button("Yes", key=question_key("yes", question), on_click=answer, args=(question, True))
-        no.button("No", key=question_key("no", question), on_click=answer, args=(question, False))
+        yes.button("Yes, delete", key=question_key("yes", question), on_click=answer, args=(question, True))
+        no.button("Keep it", key=question_key("no", question), on_click=answer, args=(question, False))
 
-# The plan, last: after this message's tools ran. Everything here is computed in code.
 with right:
-    # A trip deleted since the last run must not stay selected: plan_view would find nothing.
     if st.session_state.get("trip_id") not in {t["id"] for t in ctx.repo.trips()}:
         st.session_state.pop("trip_id", None)
-
     view = plan_view(ctx, st.session_state.get("trip_id"))
     if view["trip"] is None:
-        st.info("No trips yet. Tell me where and when you want to go.")
+        st.info("Your itinerary will appear here. Say where and when you want to go.")
     else:
-        labels = {t["id"]: f"{t['trip_destination']} ({t['start_date']} to {t['end_date']})"
-                  for t in view["trips"]}
-        trip_ids = list(labels)
-        default_idx = trip_ids.index(view["trip"]["id"]) if view["trip"]["id"] in labels else 0
-        trip_id = st.selectbox("Trip", trip_ids, index=default_idx,
-                               format_func=labels.get, key="trip_id")
-        if trip_id != view["trip"]["id"]:
-            view = plan_view(ctx, trip_id)
-        trip, budget = view["trip"], view["budget"]
-        tab_trip, tab_plan, tab_book, tab_budget = st.tabs(
-            ["Trip", "Itinerary", "Bookings", "Budget"])
-        with tab_trip:
-            st.write(f"**{trip['trip_destination']}**, {trip['start_date']} to {trip['end_date']}")
-            st.write(f"{trip['travellers']} traveller(s), budget "
-                     f"{trip['budget'] if trip['budget'] is not None else 'not set'} {trip['currency']}")
-            if trip.get("preferences"):
-                st.write(f"Preferences: {trip['preferences']}")
-            for issue in view["issues"]:
-                st.warning(f"{issue['code']}: {issue['message']}")
-            if view["items"] and not view["issues"]:
-                st.success("The code found no issue in dates, hours, travel or budget.")
-        with tab_plan:
+        labels = {t["id"]: f"{t['trip_destination']}, {t['start_date']}" for t in view["trips"]}
+        st.session_state.setdefault("trip_id", view["trip"]["id"])
+        st.selectbox("My trips", list(labels), format_func=labels.get, key="trip_id")
+        view = plan_view(ctx, st.session_state.trip_id)
+        trip, budget, cur = view["trip"], view["budget"], view["budget"]["currency"]
+        st.markdown(ui.hero(trip), unsafe_allow_html=True)
+        for issue in view["issues"]:
+            st.warning(issue["message"])
+        plan, bookings, money, places = st.tabs(["Itinerary", "Bookings", "Budget", "Map"])
+        with plan:
             for day in sorted({i["day"] for i in view["items"]}):
-                st.markdown(f"**{day}**")
-                st.dataframe([{"#": i["id"], "from": i["start"], "to": i["end"], "kind": i["kind"],
-                               "what": i["title"], "where": i.get("location") or "",
-                               "booking": i.get("booking_id") or ""}
-                              for i in view["items"] if i["day"] == day],
-                             hide_index=True, width="stretch")
+                st.subheader(day)
+                st.markdown("".join(ui.stop(i) for i in view["items"] if i["day"] == day),
+                            unsafe_allow_html=True)
             if not view["items"]:
-                st.caption("Nothing planned yet.")
-        with tab_book:
-            if view["bookings"]:
-                st.dataframe([{"#": b["id"], "type": b["type"], "what": b["title"],
-                               "from": b["start_date"], "to": b.get("end_date") or "",
-                               "price": b["cost"], "ref": b.get("reference") or "",
-                               "document": b.get("source_doc") or ""} for b in view["bookings"]],
-                             hide_index=True, width="stretch")
-            else:
-                st.caption("No bookings yet.")
-        with tab_budget:
-            cur = budget["currency"]
-            cols = st.columns(4)
-            cols[0].metric("Committed", f"{budget['committed']:.2f} {cur}")
-            cols[1].metric("Estimated", f"{budget['estimated']:.2f} {cur}")
-            cols[2].metric("Total", f"{budget['total']:.2f} {cur}")
-            cols[3].metric("Remaining", "no budget" if budget["remaining"] is None
-                           else f"{budget['remaining']:.2f} {cur}")
-            st.bar_chart([{"category": c, **budget["by_category"][c]} for c in CATEGORIES],
+                st.caption("Nothing planned yet. Ask for ideas for your first day.")
+        with bookings:
+            st.markdown("".join(ui.ticket(b, cur) for b in view["bookings"]), unsafe_allow_html=True)
+            if not view["bookings"]:
+                st.caption("No bookings yet. Upload a confirmation and ask me to add it.")
+        with money:
+            a, b, c = st.columns(3)
+            a.metric("Committed", f"{budget['committed']:.0f} {cur}")
+            b.metric("Estimated", f"{budget['estimated']:.0f} {cur}")
+            c.metric("Left", "No budget" if budget["remaining"] is None else f"{budget['remaining']:.0f} {cur}")
+            if budget["budget"]:
+                st.progress(min(budget["total"] / budget["budget"], 1.0),
+                            text=f"{budget['total']:.2f} of {budget['budget']:.2f} {cur}")
+            st.bar_chart([{"category": k, **budget["by_category"][k]} for k in CATEGORIES],
                          x="category", y=["committed", "estimated"], stack=True)
-            st.caption("Committed: bookings and amounts you gave. Estimated: the AI's ranges, "
-                       "counted at their middle.")
+        with places:
+            points = [
+                i for i in view["items"]
+                if i.get("lat") is not None and i.get("lon") is not None
+            ]
+
+            if points:
+                first = points[0]
+
+                map_view = folium.Map(
+                    location=[first["lat"], first["lon"]],
+                    zoom_start=13
+                )
+
+                # Group coordinates by day
+                daily_coordinates = {}
+
+                for number, item in enumerate(points, start=1):
+                    lat = item["lat"]
+                    lon = item["lon"]
+
+                    day = item["day"]
+                    name = item.get("location", "Unknown place")
+
+                    daily_coordinates.setdefault(day, []).append([lat, lon])
+
+                    folium.Marker(
+                        location=[lat, lon],
+                        tooltip=f"{number}. {name}",
+                        popup=folium.Popup(
+                            f"<b>{number}. {name}</b><br>{day}",
+                            max_width=250
+                        ),
+                        icon=folium.DivIcon(
+                            html=f"""
+                            <div style="
+                                background-color: #2563eb;
+                                color: white;
+                                border-radius: 50%;
+                                width: 30px;
+                                height: 30px;
+                                text-align: center;
+                                line-height: 30px;
+                                font-weight: bold;
+                                border: 2px solid white;
+                            ">
+                                {number}
+                            </div>
+                            """
+                        )
+                    ).add_to(map_view)
+
+                # Draw a separate route for each day
+                for day, coordinates in daily_coordinates.items():
+                    if len(coordinates) > 1:
+                        folium.PolyLine(
+                            coordinates,
+                            color="#2563eb",
+                            weight=3,
+                            opacity=0.7,
+                            tooltip=day
+                        ).add_to(map_view)
+
+                st_folium(
+                    map_view,
+                    width=None,
+                    height=500,
+                    use_container_width=True
+                )
+
+                st.subheader("Locations")
+
+                for number, item in enumerate(points, start=1):
+                    st.markdown(
+                        f"**{number}. {item.get('location', 'Unknown place')}** "
+                        f"({item['day']})"
+                    )
+
+            else:
+                st.caption("Places with a known location will show here.")

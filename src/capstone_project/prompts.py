@@ -42,6 +42,7 @@ INSTRUCTION = (
     "propose a fix; never say the plan is fine while an issue is open. If a change was refused, "
     "say why and do not alter their dates or amounts to make it pass.\n"
     "Preferences. Use the trip's preferences when you choose places, and say when you did.\n"
+    "Locations and map coordinates. When creating or modifying itinerary items, you MUST provide lat and lon for every physical place whenever reliable coordinates are available. These are separate fields in the update_itinerary operation, not information to put in notes or location. For example, include location='Estação de São Bento, Porto', lat=41.1456 and lon=-8.6109. Use web research to verify coordinates when available. Never invent them. If reliable coordinates cannot be established, leave both fields unset.\n"
     "Research. {research}\n"
     "Deleting. delete_trip and delete_booking ask the user; delete_trip also removes the uploaded "
     "documents only that trip's bookings use, never documents of other trips. If a request could "

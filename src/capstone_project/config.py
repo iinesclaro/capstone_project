@@ -60,3 +60,5 @@ TRACING = bool(LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY) and (
     os.getenv("LANGFUSE_TRACING_ENABLED", "true").lower() != "false"
 )
 TRACE_CONTENT = os.getenv("TRACE_CONTENT", "false").lower() == "true"
+TRACE_RETENTION = os.getenv("TRACE_RETENTION", "")
+CONTACT = os.getenv("CONTACT_EMAIL", "the project team")

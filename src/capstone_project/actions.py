@@ -1,0 +1,59 @@
+"""What the web page does besides chatting: undo, delete-button answers, data export and erasure."""
+
+import json
+
+from capstone_project import tools, tracing
+
+PLAN = ("trips", "itineraries", "items", "bookings")
+ALL = (*PLAN, "documents", "conversations", "users")
+
+
+def _rows(store, user_id, coll):
+    return store.find(coll, {"user_id": user_id})
+
+
+def snapshot(store, user_id):
+    return {c: [dict(r) for r in _rows(store, user_id, c)] for c in PLAN}
+
+
+def restore(store, user_id, before):
+    """Put the plan back as it was: additions removed, changes and removals reverted."""
+    for coll in PLAN:
+        now = {r["id"]: r for r in _rows(store, user_id, coll)}
+        old = {r["id"]: r for r in before[coll]}
+        for row_id in now.keys() - old.keys():
+            store.delete(coll, row_id)
+        for row_id, row in old.items():
+            if row_id in now:
+                store.update(coll, row_id, row)
+            else:
+                store.insert(coll, dict(row))  # its own id again: the same row coming back
+
+
+def export(store, user_id):
+    data = {c: _rows(store, user_id, c) for c in ALL}
+    return json.dumps(data, ensure_ascii=False, indent=2, default=str)
+
+
+def erase(store, user_id):
+    for coll in ALL:
+        for row in _rows(store, user_id, coll):
+            store.delete(coll, row["id"])
+
+
+def compose(answers, prompt):
+    """The message for the model: what happened by button clicks, then what was typed."""
+    return "\n".join([*answers, prompt])
+
+
+def confirm_click(ctx, name, arguments, question, yes, conversation_id):
+    """Run a tool again with the user's answer. The model is not asked."""
+    said = "Yes" if yes else "No"
+    with tracing.agent_turn(said, conversation_id) as root:
+        with tracing.tool_call(name, "click", arguments) as span:
+            # The question is rebuilt from the data: if it changed, it differs, so no delete.
+            result = tools.run_tool(name, arguments, ctx, lambda q: yes and q == question)
+            tracing.tool_result(span, result)
+        line = f"Answered {said} to: {question} Result: {json.dumps(result)[:300]}"
+        tracing.end_turn(root, "answer", 0, line)
+    return line

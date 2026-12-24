@@ -84,23 +84,28 @@ class CurrencyFields(BaseModel):
 class LocationFields(BaseModel):
     """ Where a place is. """
 
-    location: str | None = Field(
-        default = None,
-        description = "Address or name of the geographical location."
+    location: str = Field(
+        description = "Name or full address of the actual place. "
+            "For example, the name of an attraction, restaurant or hotel. "
+            "Do not use only a general area when a specific place is known."
     )
 
-    lat: float | None = Field(
-        default = None,
+    lat: float = Field(
         ge = -90,
         le = 90,
-        description = "Latitude of the location, between -90 and 90."
+        description = "Latitude of the actual physical place represented by this itinerary item. "
+            "You MUST provide this when reliable coordinates are available. "
+            "Use web research to verify coordinates when web search is enabled. "
+            "Never guess or use coordinates for a nearby place."
     )
 
-    lon: float | None = Field(
-        default = None,
+    lon: float = Field(
         ge = -180,
         le = 180,
-        description = "Longitude of the location, between -180 and 180."
+        description = "Longitude of the actual physical place represented by this itinerary item. "
+            "You MUST provide this when reliable coordinates are available. "
+            "Use web research to verify coordinates when web search is enabled. "
+            "Never guess or use coordinates for a nearby place."
     )
 
     @field_validator("location")
@@ -112,13 +117,13 @@ class LocationFields(BaseModel):
                 raise ValueError("Location cannot be empty.")
         return value
 
-    @model_validator(mode="after")
-    def validate_coordinates(self):
-        if (self.lat is None) != (self.lon is None):
-            raise ValueError(
-                "Latitude and longitude must be provided together."
-            )
-        return self
+    # @model_validator(mode="after")
+    # def validate_coordinates(self):
+    #     if (self.lat is None) != (self.lon is None):
+    #         raise ValueError(
+    #             "Latitude and longitude must be provided together."
+    #         )
+    #     return self
 
 class NoArguments(BaseModel):
     pass
