@@ -84,7 +84,8 @@ class CurrencyFields(BaseModel):
 class LocationFields(BaseModel):
     """ Where a place is. """
 
-    location: str = Field(
+    location: str | None = Field(
+        default = None,
         description = "Name or full address of the actual place. "
             "For example, the name of an attraction, restaurant or hotel. "
             "Do not use only a general area when a specific place is known."
