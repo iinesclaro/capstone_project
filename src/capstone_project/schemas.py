@@ -90,7 +90,8 @@ class LocationFields(BaseModel):
             "Do not use only a general area when a specific place is known."
     )
 
-    lat: float = Field(
+    lat: float | None = Field(
+        default = None,
         ge = -90,
         le = 90,
         description = "Latitude of the actual physical place represented by this itinerary item. "
@@ -99,7 +100,8 @@ class LocationFields(BaseModel):
             "Never guess or use coordinates for a nearby place."
     )
 
-    lon: float = Field(
+    lon: float | None = Field(
+        default = None,
         ge = -180,
         le = 180,
         description = "Longitude of the actual physical place represented by this itinerary item. "
@@ -117,13 +119,13 @@ class LocationFields(BaseModel):
                 raise ValueError("Location cannot be empty.")
         return value
 
-    # @model_validator(mode="after")
-    # def validate_coordinates(self):
-    #     if (self.lat is None) != (self.lon is None):
-    #         raise ValueError(
-    #             "Latitude and longitude must be provided together."
-    #         )
-    #     return self
+    @model_validator(mode="after")
+    def validate_coordinates(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
 
 class NoArguments(BaseModel):
     pass
