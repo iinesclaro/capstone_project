@@ -149,11 +149,10 @@ Hard rule violations are refused and nothing is saved; softer problems (an overl
 - [X] Claude and Gemini adapters, Langfuse tracing
 - [X] Test suite for the core (agent, tools, verify, storage, llm, config, CLI)
 - [X] **Fix and finish the Streamlit app** (field names, imports, conversation resume)
-- [ ] Write `docs/TOOLS.md`, `tests/test_tracing.py` and `tests/test_app.py`
-- [ ] Remove the placeholder in `src/capstone_project/__init__.py`
+- [X] Write `docs/TOOLS.md`, `tests/test_tracing.py` and `tests/test_app.py`
+- [X] Remove the placeholder in `src/capstone_project/__init__.py`
 - [ ] Deployment instructions
 - [ ] Evaluation: scenarios and success criteria
-- [ ] Screenshots / demo
 - [ ] Team
 
 ## Team
