@@ -320,11 +320,16 @@ with right:
 
                 st.subheader("Locations")
 
-                for number, item in enumerate(points, start=1):
-                    st.markdown(
-                        f"**{number}. {item.get('location', 'Unknown place')}** "
-                        f"({item['day']})"
-                    )
+                for number, item in enumerate(view["items"], start=1):
+                    name = item.get("location", "Unknown place")
+
+                    if item.get("lat") is not None and item.get("lon") is not None:
+                        st.markdown(f"**{number}. {name}** ({item['day']})")
+                    else:
+                        st.markdown(
+                            f"**{number}. {name}** ({item['day']}) "
+                            "— Not shown on map (coordinates unavailable)"
+                        )
 
             else:
                 st.caption("Places with a known location will show here.")
