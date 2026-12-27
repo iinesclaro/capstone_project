@@ -1,6 +1,7 @@
 """The traveller's documents: read, then stored whole in the database."""
 
 import io
+import csv
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,21 @@ from capstone_project import config
 
 if TYPE_CHECKING:
     from capstone_project.storage import Doc, DocStore
+
+# "1 249,00": thousands separated by spaces
+SPACED_NUMBER = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?(?!\d)")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _parse_number(token: str) -> float | None:
+    """389, 89.4, 74,50, 1,249.50 or 1.249,50 as a float. None for dates and the like."""
+    if re.fullmatch(r"\d+([.,]\d{1,2})?", token):
+        return float(token.replace(",", "."))
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", token):
+        return float(token.replace(",", ""))
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", token):
+        return float(token.replace(".", "").replace(",", "."))
+    return None
 
 
 def read_text(name: str, data: bytes) -> str:
@@ -59,13 +75,19 @@ class DocumentIndex:
             self.store.delete("documents", row["id"])
 
     def mentions_amount(self, name: str, amount: float) -> bool:
-        """Whether the document writes this amount: 249, 249.00, 249,00, 1,249.50 or 1.249,50."""
+        """ Whether the document writes this amount, in any common number format. """
         text = self.text(name)
         if text is None:
             return False
-        whole = f"{amount:.2f}"
-        integer, cents = whole.split(".")
-        forms = {whole, whole.replace(".", ","), integer if cents == "00" else whole}
-        forms |= {f"{int(integer):,}.{cents}", f"{int(integer):,}".replace(",", ".") + f",{cents}"}
-        digits = re.sub(r"[^\d.,]", " ", text)
-        return any(re.search(rf"(?<![\d.,]){re.escape(form)}(?![\d]|[.,]\d)", digits) for form in forms)
+        readings = [text]
+        if name.lower().endswith(".csv"):  # also cell by cell: a comma may separate two cells
+            rows = csv.reader(io.StringIO(text))
+            readings.append("\n".join(";".join(row) for row in rows))
+        for reading in readings:
+            tokens = NUMBER.findall(reading)
+            tokens += [re.sub(r"\s", "", t) for t in SPACED_NUMBER.findall(reading)]
+            for token in tokens:
+                value = _parse_number(token)
+                if value is not None and abs(value - amount) < 0.005:
+                    return True
+        return False
