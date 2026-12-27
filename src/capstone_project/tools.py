@@ -417,7 +417,8 @@ def create_booking(context: Context, args: CreateBooking) -> Result:
         "saved": True,
         "booking": created,
         "items": _linked(context, created),
-        "budget": plan["budget"]}
+        "budget": plan["budget"],
+        "issues": plan.get("issues", [])}
 
 
 def get_booking(context: Context, args: BookingID) -> Result:
