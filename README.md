@@ -17,9 +17,9 @@ Voyager AI **plans, it does not book**: no purchases, no commissions, no live pr
 - **Bookings you already made**, recorded with their price. Prices from documents are verified against the document text.
 - **Budget tracking**: committed costs (bookings, amounts you gave) vs. estimated costs (the AI's ranges, labelled as estimates), by category.
 - **Code-side checks** after every change: overlaps, tight travel times, opening hours, trip dates, over-budget.
-- **Multi-currency**: prices in another currency are converted with an approximate rate, clearly labelled as approximate, and the original amount is kept.
+- **One currency per trip**: every cost and total is in it; nothing is converted.
 - **Document uploads**: `.txt`, `.md`, `.csv`, `.json`, `.pdf`.
-- **Safe deletions**: deleting a trip or booking always asks you first.
+- **Safe deletions**: deleting a trip or booking always asks you first. Deleting a booking keeps its itinerary items.
 - **Resumable conversations** and **Langfuse tracing**.
 - Two interfaces: a terminal CLI and a Streamlit web app.
 
@@ -50,6 +50,7 @@ Run the web app:
 ```bash
 uv run --no-sync streamlit run app.py
 ```
+
 `--no-sync` tells `uv` not to check or modify the environment's dependencies before launching Streamlit. Just make sure you've already run `uv sync` after cloning or changing dependencies.
 
 Run the tests (none reach the network):
@@ -137,7 +138,7 @@ Hard rule violations are refused and nothing is saved; softer problems (an overl
 
 - It does not make bookings or show live prices.
 - Prices of restaurants and activities are the AI's estimates (ranges, counted at their midpoint); hotel and flight prices come from your bookings.
-- Exchange rates are approximate, from the model's own knowledge.
+- No currency conversion: give prices in the trip's currency.
 - The web app has no authentication: the user name is only a key for your data. Do not use it for private data on a shared server.
 - Document text and conversations are sent to the AI provider.
 

@@ -110,12 +110,12 @@ Key behaviours:
 ### Hard rules: the change is refused
 
 - Item day inside the trip dates; start/end are valid `HH:MM` and end is after start.
-- Costs non-negative and below `MAX_ITEM_COST`.
-- An estimate must be a range (`cost_low <= cost_high`) and may not exceed a per-person cap by kind (restaurant 250, transport 200, activity 400, attraction 150, other 300).
+- Costs are non-negative. Upper limits (MAX_ITEM_COST and the per-person estimate caps) apply only to EUR trips.
+- An estimate must be a range (`cost_low <= cost_high`).
 - An item's `booking_id` must exist in the trip.
-- Booking end date not before start; converted prices need `original_amount`, `original_currency` and `exchange_rate` together, and `cost == original_amount x exchange_rate`.
+- Booking end date not before start, and dates inside the trip. Flights may be one day before or after it.
 - Trip: end not before start, at least 1 traveller, non-negative budget.
-- **Document grounding:** a booking with `source_doc` is saved only if that document actually contains the amount (the original amount when the price was converted).
+- **Document grounding:** a booking with `source_doc` is saved only if that document actually contains the amount.
 
 `update_itinerary` checks every operation first; if any fails, **nothing is saved**.
 
@@ -131,9 +131,11 @@ Key behaviours:
 
 ### Currencies
 
-All amounts are in the trip's currency. For a price in another currency the model converts it with an approximate rate from its own knowledge (never presented as live), tells the traveller the original amount, the rate and the result, and the booking keeps the original amount and currency alongside the converted cost. The cost line is labelled approximate. An exact bank amount later replaces the estimate via `update_booking`.
+Each trip uses one currency, and every stored amount and budget total is in it. Nothing is converted: for a price in another currency the agent asks for the amount in the trip's currency. A trip's currency cannot change while it holds costs.
 
----
+### Bookings in the itinerary
+
+Creating a booking creates its itinerary item (check-in and check-out for accommodation), linked by `booking_id`. Updating the booking updates those items rather than adding more. A time is stored only if the traveller or a document gave it; otherwise it is unknown. Deleting a booking keeps the items, sets `booking_id` to `None` and counts them as estimates. Deleting a trip or a booking asks for confirmation; in the web app other changes made in chat can be undone.
 
 ## 6. Data model (`storage.py`)
 
@@ -186,33 +188,24 @@ Chat on the left; trip, itinerary, bookings and budget tabs on the right, all co
 
 No test reaches the network: the model is scripted (`conftest.ScriptedModel`), traces go to an in-memory exporter, and storage uses a temp-dir JSON file.
 
-| File                                 | Covers                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `test_agent.py`                    | The loop with fake and real tools, round cap, no-answer cases                               |
-| `test_tools.py`                    | Tool contracts, ambiguity handling, atomic itinerary updates, confirmations, user isolation |
-| `test_verify.py`                   | Time/cost helpers, hard rules, soft checks, budget summary                                  |
-| `test_conversion.py`               | Converted-price bookings                                                                    |
-| `test_currency_validation.py`      | Currency code validation in schemas                                                         |
-| `test_storage.py`                  | JSON store and `Repo`: ids, cascades, ownership, ordering                                 |
-| `test_storage_mongo.py`            | Same guarantees on a real MongoDB (skipped without `MONGODB_URI`)                         |
-| `test_llm.py`                      | `ClaudeModel` request shapes (unanswered calls, refusals, error results)                  |
-| `test_conversations.py`            | Resuming conversations after a restart                                                      |
-| `test_cli.py`                      | Terminal output, commands, uploads                                                          |
-| `test_config.py`                   | Settings and defaults                                                                       |
-| `test_tracing.py`, `test_app.py` | *Empty: see TODO*                                                                         |
+| File                            | Covers                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| `test_agent.py`               | The loop with fake and real tools, round cap, no-answer cases                               |
+| `test_tools.py`               | Tool contracts, ambiguity handling, atomic itinerary updates, confirmations, user isolation |
+| `test_verify.py`              | Time/cost helpers, hard rules, soft checks, budget summary                                  |
+| `test_currency_validation.py` | Currency code validation in schemas                                                         |
+| `test_storage.py`             | JSON store and `Repo`: ids, cascades, ownership, ordering                                 |
+| `test_storage_mongo.py`       | Same guarantees on a real MongoDB (skipped without `MONGODB_URI`)                         |
+| `test_llm.py`                 | `ClaudeModel` request shapes (unanswered calls, refusals, error results)                  |
+| `test_conversations.py`       | Resuming conversations after a restart                                                      |
+| `test_cli.py`                 | Terminal output, commands, uploads                                                          |
+| `test_config.py`              | Settings and defaults                                                                       |
+| `test_tracing.py`             | DESCRIPTION HERE                                                                            |
+| `test_app.py`                 | Booking items, date margin, confirmations, web consent screen                               |
 
 ---
 
 ## 10. TODO
-
-### Code
-
-- [ ] **Fix `app.py`**: the `make_context` / `plan_view` import is commented out; the page reads `trip['destination']`, `trip['start']`, `trip['end']`, `b['start']`, `b['end']` while the data uses `trip_destination`, `start_date`, `end_date`, `start_date`, `end_date`; it reads `view["itineraries"]` and `trip["itinerary_id"]`, which `plan_view` does not return; it does not use `Conversations` to resume, as the CLI does.
-- [ ] **Web search is partly wired**: a Claude-only server tool. Decide how its results are cited, and whether the Gemini adapter gets an equivalent.
-- [ ] Unit tests for `ConvertedPrice` rules on `update_booking` edge cases and for `ClaudeModel.export/restore` round trips with web-search blocks.
-- [ ] `tests/test_tracing.py` and `tests/test_app.py` are empty.
-- [ ] `docs/TOOLS.md` is empty (a per-tool reference: arguments, results, error cases).
-- [ ] `src/capstone_project/__init__.py` still holds the `uv init` placeholder `main()`.
 
 ### Documentation
 
