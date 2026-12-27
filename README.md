@@ -61,14 +61,15 @@ uv run pytest
 
 ### CLI commands
 
-| Command            | What it does                            |
-| ------------------ | --------------------------------------- |
-| `/help`          | List the commands                       |
-| `/data`          | Show the stored trips                   |
-| `/upload <path>` | Add a document the agent can read       |
-| `/docs`          | List uploaded documents                 |
-| `/clear`         | Start a new conversation (data is kept) |
-| `/quit`          | Exit                                    |
+| Command            | What it does                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `/help`          | List the commands                                                                                             |
+| `/data`          | Show the stored trips                                                                                         |
+| `/upload <path>` | Add a document the agent can read                                                                             |
+| `/docs`          | List uploaded documents                                                                                       |
+| `/clear`         | Start a new conversation (data is kept)                                                                       |
+| `/undo`          | Undo the agent's last action (unavailable for turns containing both an item removal and a confirmed deletion) |
+| `/quit`          | Exit                                                                                                          |
 
 Start with `--trace` to print every model request and reply, plus each message's trace id.
 
