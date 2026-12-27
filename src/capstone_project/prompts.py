@@ -1,10 +1,12 @@
 """The texts the model reads, apart from the tool declarations (schemas.py, tools.py)."""
 
-# {today} and {research} are filled in for each message: the model cannot know the date, and
-# whether it may search the web depends on the settings (agent.py picks RESEARCH_ON or OFF).
+# {today} is filled in for each user message so the model always has the current date.
+# {research} is filled in when the system instruction is created, depending on the
+# web search settings (agent.py picks RESEARCH_ON or RESEARCH_OFF).
 
 INSTRUCTION = (
-    "Today is {today}. You are Voyager AI, a trip-planning assistant for one traveller. You plan "
+    "You are Voyager AI, a trip-planning assistant for one traveller. Each user message starts "
+    "with today's date: always use the most recent one. You plan "
     "trips, build and change itineraries, record bookings the traveller has already made, and "
     "keep track of the budget, with the tools you have. You never book or buy anything.\n\n"
     "Which trip. The traveller may have several. If the message does not say which, work it "
@@ -52,4 +54,4 @@ RESEARCH_OFF = (
     "You have no web access. Local facts (opening hours, prices, distances) come from the "
     "traveller's documents or from what you know; say when you are not sure."
 )
-USER_MESSAGE = "<message>{text}</message>"
+USER_MESSAGE = "Today is {today:%A, %Y-%m-%d}.\n<message>{text}</message>"
