@@ -89,55 +89,5 @@ class TestCurrencyValidation(unittest.TestCase):
 
         self.assertNotIn("currency", booking.model_dump())
 
-    # A CONVERTED PRICE: the original currency is validated, the rest is checked in verify.py
-
-    # 10. testing valid original currencies
-    def test_valid_original_currencies(self):
-        currencies = ["USD", "GBP", "JPY", "CHF"]
-
-        for currency in currencies:
-            with self.subTest(currency = currency):
-                booking = CreateBooking(**BOOKING, original_currency = currency)
-                self.assertEqual(booking.original_currency, currency)
-
-    # 11. testing invalid original currencies
-    def test_invalid_original_currencies(self):
-        currencies = ["ABC", "EURO", "INVALID", "123", ""]
-
-        for currency in currencies:
-            with self.subTest(currency = currency):
-                with self.assertRaises(ValidationError):
-                    CreateBooking(**BOOKING, original_currency = currency)
-
-    # 12. testing if it normalizes a lower case original currency
-    def test_lowercase_original_currency(self):
-        booking = CreateBooking(**BOOKING, original_currency = "gbp")
-        self.assertEqual(booking.original_currency, "GBP")
-
-    # 13. testing that a booking in the trip's currency has no conversion fields
-    def test_conversion_fields_are_optional(self):
-        booking = CreateBooking(**BOOKING)
-
-        self.assertIsNone(booking.original_amount)
-        self.assertIsNone(booking.original_currency)
-        self.assertIsNone(booking.exchange_rate)
-
-    # 14. testing that the original amount and the rate must be sensible numbers
-    def test_original_amount_and_rate_bounds(self):
-        with self.assertRaises(ValidationError):
-            CreateBooking(**BOOKING, original_amount = -1)
-        with self.assertRaises(ValidationError):
-            CreateBooking(**BOOKING, exchange_rate = 0)
-        with self.assertRaises(ValidationError):
-            CreateBooking(**BOOKING, exchange_rate = -1.2)
-
-    # 15. testing that a booking update can carry the conversion fields too
-    def test_update_booking_original_currency(self):
-        self.assertIsNone(UpdateBooking(booking_id = 1).original_currency)
-        self.assertEqual(UpdateBooking(booking_id = 1, original_currency = "usd").original_currency, "USD")
-        with self.assertRaises(ValidationError):
-            UpdateBooking(booking_id = 1, original_currency = "INVALID")
-
-
 if __name__ == "__main__":
     unittest.main(verbosity = 2)

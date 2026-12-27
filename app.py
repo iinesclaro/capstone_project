@@ -1,6 +1,7 @@
 """The web page: the same agent as the terminal. Run: uv run streamlit run app.py"""
 
 import hashlib
+from html import escape
 import uuid
 
 import streamlit as st
@@ -249,6 +250,7 @@ with right:
             st.bar_chart([{"category": k, **budget["by_category"][k]} for k in CATEGORIES],
                          x="category", y=["committed", "estimated"], stack=True)
         with places:
+            numbers = {i["id"]: n for n, i in enumerate(view["items"], start=1)}
             points = [
                 i for i in view["items"]
                 if i.get("lat") is not None and i.get("lon") is not None
@@ -265,7 +267,8 @@ with right:
                 # Group coordinates by day
                 daily_coordinates = {}
 
-                for number, item in enumerate(points, start=1):
+                for item in points:
+                    number = numbers[item["id"]]
                     lat = item["lat"]
                     lon = item["lon"]
 
@@ -276,9 +279,9 @@ with right:
 
                     folium.Marker(
                         location=[lat, lon],
-                        tooltip=f"{number}. {name}",
+                        tooltip=f"{number}. {escape(name)}",
                         popup=folium.Popup(
-                            f"<b>{number}. {name}</b><br>{day}",
+                            f"<b>{number}. {escape(name)}</b><br>{day}",
                             max_width=250
                         ),
                         icon=folium.DivIcon(

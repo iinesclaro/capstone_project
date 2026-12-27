@@ -29,9 +29,10 @@ def hero(trip):
 
 def stop(item):
     where = f"<br><small>{escape(item['location'])}</small>" if item.get("location") else ""
-    return (f'<div class="stop"><div class="time">{escape(item["start"])}</div><div class="card">'
-            f'{ICONS.get(item["kind"], "📍")} <strong>{escape(item["title"])}</strong>'
-            f'<br><small>until {escape(item["end"])}</small>{where}</div></div>')
+    until = f"<br><small>until {escape(item['end'])}</small>" if item.get("end") else ""
+    return (f'<div class="stop"><div class="time">{escape(item.get("start") or "Time unknown")}</div>'
+            f'<div class="card">{ICONS.get(item["kind"], "📍")} <strong>{escape(item["title"])}</strong>'
+            f'{until}{where}</div></div>')
 
 
 def ticket(booking, currency):

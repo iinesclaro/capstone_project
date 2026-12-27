@@ -213,37 +213,10 @@ class UpdateItinerary(TripRef):
 
 # BOOKING SCHEMAS
 
-class ConvertedPrice(BaseModel):
-    """ A price that was given in another currency than the trip's. cost holds the converted
-    amount; these fields keep what it was converted from. The rate is the model's own
-    approximation, not a live one: the rule cost = original_amount x exchange_rate is in verify.py. """
+CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
+TIME_RULE = ("HH:MM, only if the traveller or their document states it. Otherwise leave it out: never guess a time.")
 
-    original_amount: float | None = Field(
-        default = None,
-        ge = 0,
-        description = "Only for a price in a currency other than the trip's: the amount exactly "
-        "as written in the document or given by the traveller. cost then holds the converted amount."
-    )
-
-    original_currency: str | None = Field(
-        default = None,
-        description = "ISO 4217 code of that other currency (e.g. USD, GBP)."
-    )
-
-    exchange_rate: float | None = Field(
-        default = None,
-        gt = 0,
-        description = "The approximate rate you used, from your own knowledge (not a live rate): "
-        "units of the trip's currency for 1 unit of original_currency."
-    )
-
-    @field_validator("original_currency")
-    @classmethod
-    def validate_original_currency(cls, value: str | None) -> str | None:
-        return iso_4217(value)
-
-
-class CreateBooking(TripRef, LocationFields, ConvertedPrice):
+class CreateBooking(TripRef, LocationFields):
     """ Records a booking the traveller has made. It does not book anything. The cost is in the trip's currency. """
 
     type: BookingType = Field(
@@ -260,6 +233,12 @@ class CreateBooking(TripRef, LocationFields, ConvertedPrice):
     end_date: datetime.date | None = Field(
         default = None, 
         description = "Check-out or arrival date, if any")
+
+    start_time: str | None = Field(
+        None, pattern = CLOCK, description = "Check-in, departure or reservation time. " + TIME_RULE)
+
+    end_time: str | None = Field(
+        None, pattern = CLOCK, description = "Check-out or arrival time. " + TIME_RULE)
     
     cost: float = Field(description = "The price paid, in the trip's currency: converted if it was given in another one (then fill original_amount, original_currency and exchange_rate)")
 
@@ -270,12 +249,14 @@ class CreateBooking(TripRef, LocationFields, ConvertedPrice):
     notes: str | None = None
 
 
-class UpdateBooking(BookingID, LocationFields, ConvertedPrice):
+class UpdateBooking(BookingID, LocationFields):
     """ Fields to update in an existing booking. """
 
     title: str | None = None
     start_date: datetime.date | None = None
     end_date: datetime.date | None = None
+    start_time: str | None = Field(None, pattern = CLOCK, description = TIME_RULE)
+    end_time: str | None = Field(None, pattern = CLOCK, description = TIME_RULE)
     cost: float | None = None
     reference: str | None = None
     source_doc: str | None = None

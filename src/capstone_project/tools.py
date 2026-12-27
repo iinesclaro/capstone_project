@@ -114,23 +114,89 @@ def _plan(context: Context, trip: Trip) -> Result:
         "issues": verify.verify(trip, items, bookings),
     }
 
+def _checks(context: Context, booking: dict[str, Any], trip: Trip | None) -> list[str]:
+    """Hard rules on a booking, and the one that needs the documents: the price must be in
+    the document it comes from."""
 
-def _checks(context: Context, booking: dict[str, Any]) -> list[str]:
-    """Hard rules on a booking, and the one that needs the documents: the price as the document
-    writes it (the original amount when the price was converted) must be in it."""
-
-    found = verify.booking_problems(booking)
+    found = verify.booking_problems(booking, trip)
     source = booking.get("source_doc")
     if source:
         if source not in context.docs.names():
             found.append(f"there is no uploaded document called {source}")
         else:
-            written = booking.get("original_amount")
-            if written is None:
-                written = booking.get("cost", 0)
-            if written > 0 and not context.docs.mentions_amount(source, written):
-                found.append(f"{source} does not contain the amount {written:.2f}")
+            cost = booking.get("cost", 0)
+            if cost > 0 and not context.docs.mentions_amount(source, cost):
+                found.append(f"{source} does not contain the amount {cost:.2f}")
     return found
+
+
+def _linked(context: Context, booking: dict[str, Any]) -> list[dict[str, Any]]:
+    """The itinerary items that point at a booking."""
+    itinerary = context.repo.itinerary(booking["trip_id"])
+    items = context.repo.items(itinerary["id"]) if itinerary else []
+    return [i for i in items if i.get("booking_id") == booking["id"]]
+
+
+def _sync_items(context: Context, booking: dict[str, Any]) -> None:
+    """Create or move the items of a booking. Each has a role (from_booking), so a second
+    sync updates it instead of adding another. Unknown times stay None."""
+
+    itinerary = context.repo.itinerary(booking["trip_id"])
+    if itinerary is None:
+        return
+    title, start_date = booking["title"], booking["start_date"]
+    start_time, end_time = booking.get("start_time"), booking.get("end_time")
+    if booking["type"] == "accommodation":
+        specs = [("in", f"Check-in: {title}", start_date, start_time, None)]
+        if booking.get("end_date"):
+            specs.append(("out", f"Check-out: {title}", booking["end_date"], end_time, None))
+    else:
+        same_day = (booking.get("end_date") or start_date) == start_date
+        ordered = not (start_time and end_time) or end_time > start_time
+        specs = [("main", title, start_date, start_time, end_time if same_day and ordered else None)]
+    kind = {"flight": "transport", "accommodation": "other"}.get(booking["type"], booking["type"])
+
+    for role, name, day, start, end in specs:
+        items = context.repo.items(itinerary["id"])
+        mine = [i for i in items if i.get("booking_id") == booking["id"]]
+        match = next((i for i in mine if i.get("from_booking") == role), None)
+        if match is None:  # adopt an item that is already this entry, if there is one
+            match = next(
+                (i for i in items
+                 if str(i["day"]) == day and not i.get("from_booking")
+                 and (i.get("booking_id") == booking["id"]
+                      or (i.get("booking_id") is None
+                          and i["title"].casefold() in (name.casefold(), title.casefold())))),
+                None,
+            )
+        fields = {"title": name, "kind": kind, "day": day, "start": start, "end": end,
+                  "location": booking.get("location"), "lat": booking.get("lat"),
+                  "lon": booking.get("lon")}
+        known = {k: v for k, v in fields.items() if v is not None}
+        link = {"booking_id": booking["id"], "from_booking": role,
+                "flight_item": booking["type"] == "flight"}
+        if match:
+            context.repo.update_item(match["id"], {**known, **link})
+        else:
+            context.repo.add_item(itinerary["id"], {
+                **known, **link, "start": start, "end": end,
+                "cost_source": "estimated", "per_person": False})
+
+
+def _unlink(context: Context, booking: dict[str, Any]) -> list[int]:
+    """Before a booking is deleted: give its items a cost again. An item keeps its own earlier
+    estimate; if none has one, the first takes the booking's price as an estimate."""
+
+    items = _linked(context, booking)
+    priced = any(i.get("cost_low") is not None or i.get("cost") is not None for i in items)
+    for item in items:
+        if item.get("cost_low") is None and item.get("cost") is None:
+            amount = 0 if priced else booking["cost"]
+            priced = True
+            context.repo.update_item(item["id"], {
+                "cost_source": "estimated", "cost_low": amount, "cost_high": amount,
+                "per_person": False, "estimate_from_booking": True})
+    return [i["id"] for i in items]
 
 
 # --- trips -------------------------------------------------------------------------------
@@ -178,6 +244,14 @@ def update_trip(context: Context, args: UpdateTrip) -> Result:
 
     if not changes:
         return {"error": "Nothing to change: give at least one field."}
+
+    if changes.get("currency", trip.get("currency")) != trip.get("currency"):
+        plan = _plan(context, trip)
+        has_costs = plan["bookings"] or any(
+            i.get("cost") is not None or i.get("cost_low") is not None for i in plan["items"])
+        if has_costs or (trip.get("budget") is not None and "budget" not in changes):
+            return _refusal(["the currency cannot change while amounts are stored in the old one "
+                             "(nothing is converted); without costs, give the new budget with it"])
 
     merged = {**trip, **changes}
     if problems := _trip_problems(merged):
@@ -286,6 +360,12 @@ def update_itinerary(context: Context, args: UpdateItinerary) -> Result:
                 problems.append(f"operation {n}: to add an item give {', '.join(missing)}")
                 continue
             new = {"cost_source": "estimated", "per_person": False, **fields}
+            if new.get("booking_id") is not None and any(
+                i.get("booking_id") == new["booking_id"] and str(i["day"]) == new["day"]
+                for i in working.values()
+            ):
+                problems.append(f"operation {n}: that booking already has an item that day: modify it")
+                continue
             problems += [f"operation {n}: {p}" for p in verify.item_problems(new, trip, bookings)]
             plan.append(("add", None, new))
         elif op.id is None:
@@ -326,18 +406,18 @@ def create_booking(context: Context, args: CreateBooking) -> Result:
 
     fields = args.model_dump(mode="json", exclude=TRIP_REF_FIELDS)
 
-    if reasons := _checks(context, fields):
+    if reasons := _checks(context, fields, trip):
         return _refusal(reasons)
 
     created = context.repo.add_booking(trip["id"], fields)
+    _sync_items(context, created)
     plan = _plan(context, trip)
 
     return {
         "saved": True,
         "booking": created,
-        "budget": plan["budget"],
-        "issues": plan["issues"],
-    }
+        "items": _linked(context, created),
+        "budget": plan["budget"]}
 
 
 def get_booking(context: Context, args: BookingID) -> Result:
@@ -360,10 +440,13 @@ def update_booking(context: Context, args: UpdateBooking) -> Result:
     changes = args.model_dump(mode="json", exclude_none=True, exclude={"booking_id"})
     if not changes:
         return {"error": "Nothing to change: give at least one field besides booking_id."}
-    if reasons := _checks(context, {**booking, **changes}):
+    trip = context.repo.trip(booking["trip_id"])
+    if reasons := _checks(context, {**booking, **changes}, trip):
         return _refusal(reasons)
     saved = context.repo.update_booking(args.booking_id, changes)
-    trip = context.repo.trip(booking["trip_id"])
+    synced = {"title", "start_date", "end_date", "start_time", "end_time", "location", "lat", "lon"}
+    if saved and synced & changes.keys():
+        _sync_items(context, saved)
     plan = _plan(context, trip) if trip else {}
     return {"saved": bool(saved), "budget": plan.get("budget"), "issues": plan.get("issues")}
 
@@ -387,8 +470,12 @@ def delete_booking(context: Context, args: BookingID, confirm: Confirm) -> Resul
             "reason": "The user declined. Nothing was deleted. "
             "Do not ask again unless the user asks you to.",
         }
-    context.repo.delete_booking(args.booking_id)
-    return {"deleted": booking}
+    kept = _unlink(context, booking)
+    context.repo.delete_booking(args.booking_id)  # also sets booking_id to None on its items
+    trip = context.repo.trip(booking["trip_id"])
+    plan = _plan(context, trip) if trip else {}
+    return {"deleted": booking, "items_kept": kept,
+            "budget": plan.get("budget"), "issues": plan.get("issues")}
 
 
 # --- budget ------------------------------------------------------------------------------

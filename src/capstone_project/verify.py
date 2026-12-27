@@ -75,13 +75,9 @@ def cost_lines(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[d
     lines: list[dict[str, Any]] = []
     booked_ids = {b["id"] for b in bookings}
     for b in bookings:
-        what = f"booking #{b['id']} {b['title']}"
-        if b.get("original_amount") is not None and b.get("original_currency"):
-            what += (f" (converted from {b['original_amount']:.2f} {b['original_currency']} "
-                     f"at about {b.get('exchange_rate')}: approximate)")
         lines.append({"category": BOOKING_CATEGORY.get(b["type"], "other"),
                       "amount": round(b.get("cost") or 0.0, 2), "status": "committed",
-                      "what": what})
+                      "what": f"booking #{b['id']} {b['title']}"})
     for i in items:
         if i.get("booking_id") in booked_ids:
             continue  # counted through its booking: never twice
@@ -117,14 +113,19 @@ def budget_summary(trip: Trip, items: list[Item], bookings: list[Booking]) -> di
 
 # HARD RULES (a change that breaks one is refused)
 
+def _has_limits(trip: Trip) -> bool:
+    """ The upper limits are amounts in the default currency, so they apply only to trips in it. """
+    return (trip.get("currency") or config.DEFAULT_CURRENCY) == config.DEFAULT_CURRENCY
+
 
 def _cost_problems(item: Item, trip: Trip) -> list[str]:
     """ The rules on the cost of an item that has no booking. """
     found: list[str] = []
+    limited = _has_limits(trip)
     if item.get("cost_source", "estimated") == "user":
         if item.get("cost") is None:
             found.append("a cost from the user needs the amount in cost")
-        elif not 0 <= item["cost"] <= config.MAX_ITEM_COST:
+        elif item["cost"] < 0 or (limited and item["cost"] > config.MAX_ITEM_COST):
             found.append("cost is negative or implausibly large")
         return found
     low, high = item.get("cost_low"), item.get("cost_high")
@@ -132,7 +133,7 @@ def _cost_problems(item: Item, trip: Trip) -> list[str]:
         found.append("an estimate is a range: give cost_low and cost_high")
     elif not 0 <= low <= high:
         found.append("cost_low must be between 0 and cost_high")
-    else:
+    elif limited and not item.get("estimate_from_booking"):
         cap = ESTIMATES_MAX_PER_PERSON.get(item.get("kind", "other"), 300.0)
         max_cost = cap * (1 if item.get("per_person") else (trip.get("travellers") or 1))
         if high > max_cost:
@@ -141,18 +142,29 @@ def _cost_problems(item: Item, trip: Trip) -> list[str]:
 
 
 def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
-    """Hard rules on one itinerary item: the reasons it must not be saved. Empty: it may be."""
+    """ Hard rules on one itinerary item: the reasons it must not be saved. Empty: it may be.
+    A missing time (None) is not an error here: a booking item may have no known time.
+    Items added with update_itinerary must still have start and end; tools.py checks that
+    (REQUIRED_TO_ADD). """
     found: list[str] = []
+    booking_id = item.get("booking_id")
+    linked = next((b for b in bookings if b["id"] == booking_id), None)
+    flight = item.get("flight_item") or (linked is not None and linked.get("type") == "flight")
+    margin = datetime.timedelta(days=1 if flight else 0)
     try:
         day = datetime.date.fromisoformat(str(item["day"]))
-        if not str(trip["start_date"]) <= str(day) <= str(trip["end_date"]):
+        first = datetime.date.fromisoformat(str(trip["start_date"])) - margin
+        last = datetime.date.fromisoformat(str(trip["end_date"])) + margin
+        if not first <= day <= last:
             found.append(f"day {day} is outside the trip ({trip['start_date']} to {trip['end_date']})")
     except (KeyError, ValueError):
         found.append("day is not a date")
     try:
-        if minutes(item["end"]) <= minutes(item["start"]):
+        start = None if item.get("start") is None else minutes(item["start"])
+        end = None if item.get("end") is None else minutes(item["end"])
+        if start is not None and end is not None and end <= start:
             found.append("end is not after start")
-    except (KeyError, ValueError):
+    except ValueError:
         found.append("start and end must be times as HH:MM")
     for key in ("opens", "closes"):
         if item.get(key):
@@ -160,39 +172,34 @@ def item_problems(item: Item, trip: Trip, bookings: list[Booking]) -> list[str]:
                 minutes(item[key])
             except ValueError:
                 found.append(f"{key} must be a time as HH:MM")
-    booking_id = item.get("booking_id")
     if booking_id is None:
         found += _cost_problems(item, trip)
-    elif booking_id not in {b["id"] for b in bookings}:
-        # an item with a booking takes its cost from the booking (see COST_RULES in schemas.py):
-        # it needs no estimate of its own
+    elif linked is None:
         found.append(f"booking {booking_id} does not exist in this trip")
     return found
 
 
-def booking_problems(booking: Booking) -> list[str]:
-    """ Hard rules on one booking: the reasons it must not be saved. Empty: it may be. """
+def booking_problems(booking: Booking, trip: Trip | None = None) -> list[str]:
+    """ Hard rules on one booking: the reasons it must not be saved. Empty: it may be.
+    With a trip, the dates must be inside it; a flight may be one day before or after. """
     found: list[str] = []
-    if (booking.get("cost") or 0) < 0 or (booking.get("cost") or 0) > config.MAX_ITEM_COST * 4:
+    cost = booking.get("cost") or 0
+    if cost < 0 or (_has_limits(trip or {}) and cost > config.MAX_ITEM_COST * 4):
         found.append("cost is negative or implausibly large")
-    converted = [booking.get(k) for k in ("original_amount", "original_currency", "exchange_rate")]
-    if any(v is not None for v in converted):
-        if any(v is None for v in converted):
-            found.append("a converted price needs original_amount, original_currency and "
-                         "exchange_rate together")
-        else:
-            expected = round(converted[0] * converted[2], 2)  # the rate is approximate; the sum is not
-            if abs((booking.get("cost") or 0) - expected) > 0.01:
-                found.append(f"cost must be original_amount x exchange_rate = {expected:.2f}")
     try:
         start = datetime.date.fromisoformat(str(booking["start_date"]))
         end = datetime.date.fromisoformat(str(booking.get("end_date") or booking["start_date"]))
         if end < start:
             found.append("end is before start")
+        if trip:
+            margin = datetime.timedelta(days=1 if booking.get("type") == "flight" else 0)
+            first = datetime.date.fromisoformat(str(trip["start_date"])) - margin
+            last = datetime.date.fromisoformat(str(trip["end_date"])) + margin
+            if start < first or end > last:
+                found.append(f"booking dates are outside the trip ({trip['start_date']} to {trip['end_date']})")
     except (KeyError, ValueError):
         found.append("start and end must be dates")
     return found
-
 
 def _trip_problems(trip: Trip) -> list[str]:
     """ Hard rules on a trip (named with an underscore because tools.py imports it that way). """
@@ -227,20 +234,21 @@ def verify(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[Issue
         for text in item_problems(item, trip, bookings):
             issue("invalid_item", f"#{item['id']} {item['title']}: {text}", item["id"])
         try:
-            if item.get("opens") and minutes(item["start"]) < minutes(item["opens"]):
+            if item.get("opens") and item.get("start") and minutes(item["start"]) < minutes(item["opens"]):
                 issue("before_opening", f"#{item['id']} {item['title']} starts {item['start']}, "
                       f"opens {item['opens']}", item["id"])
-            if item.get("closes") and minutes(item["end"]) > minutes(item["closes"]):
+            if item.get("closes") and item.get("end") and minutes(item["end"]) > minutes(item["closes"]):
                 issue("after_closing", f"#{item['id']} {item['title']} ends {item['end']}, "
                       f"closes {item['closes']}", item["id"])
         except ValueError:
             pass
     for b in bookings:
-        for text in booking_problems(b):
+        for text in booking_problems(b, trip):
             issue("invalid_booking", f"booking #{b['id']} {b['title']}: {text}")
     days: dict[str, list[Item]] = {}
     for item in items:
-        days.setdefault(str(item["day"]), []).append(item)
+        if item.get("start") and item.get("end"):  # unknown times cannot be compared
+            days.setdefault(str(item["day"]), []).append(item)
     for day, rows in sorted(days.items()):
         try:
             rows = sorted(rows, key=lambda r: (minutes(r["start"]), minutes(r["end"])))

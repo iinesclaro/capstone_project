@@ -201,7 +201,7 @@ class Repo:
 
     def items(self, itinerary_id: int) -> list[Doc]:
         rows = self.store.find("items", self._mine({"itinerary_id": itinerary_id}))
-        return sorted(rows, key=lambda r: (str(r["day"]), r["start"], r["id"]))
+        return sorted(rows, key=lambda r: (str(r["day"]), r.get("start") or "99:99", r["id"]))
 
     def item(self, item_id: int) -> Doc | None:
         row = self.store.get("items", item_id)
