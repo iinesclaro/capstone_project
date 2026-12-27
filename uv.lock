@@ -110,6 +110,7 @@ dependencies = [
     { name = "google-genai" },
     { name = "langfuse" },
     { name = "pycountry" },
+    { name = "pydantic" },
     { name = "pymongo" },
     { name = "pypdf" },
     { name = "python-dotenv" },
@@ -124,20 +125,21 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", specifier = ">=2.3.0" },
-    { name = "folium", specifier = ">=1.0.0" },
-    { name = "google-genai", specifier = ">=3.7.0" },
-    { name = "langfuse", specifier = ">=5.3.0" },
-    { name = "pycountry", specifier = ">=26.2.16" },
-    { name = "pymongo", specifier = ">=4.20.2" },
-    { name = "pypdf", specifier = ">=7.4.2" },
-    { name = "python-dotenv", specifier = ">=1.2.4" },
-    { name = "streamlit", specifier = ">=1.68.0" },
-    { name = "streamlit-folium", specifier = ">=0.29.0" },
+    { name = "anthropic", specifier = "==2.3.0" },
+    { name = "folium", specifier = "==1.0.0" },
+    { name = "google-genai", specifier = "==3.7.0" },
+    { name = "langfuse", specifier = "==5.3.0" },
+    { name = "pycountry", specifier = "==26.2.16" },
+    { name = "pydantic", specifier = "==2.14.1" },
+    { name = "pymongo", specifier = "==4.20.2" },
+    { name = "pypdf", specifier = "==7.4.2" },
+    { name = "python-dotenv", specifier = "==1.2.4" },
+    { name = "streamlit", specifier = "==1.68.0" },
+    { name = "streamlit-folium", specifier = "==0.29.0" },
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+dev = [{ name = "pytest", specifier = "==9.2.0" }]
 
 [[package]]
 name = "certifi"

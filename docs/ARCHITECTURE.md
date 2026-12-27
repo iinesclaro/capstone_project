@@ -135,7 +135,7 @@ Each trip uses one currency, and every stored amount and budget total is in it. 
 
 ### Bookings in the itinerary
 
-Creating a booking creates its itinerary item (check-in and check-out for accommodation), linked by `booking_id`. Updating the booking updates those items rather than adding more. A time is stored only if the traveller or a document gave it; otherwise it is unknown. Deleting a booking keeps the items, sets `booking_id` to `None` and counts them as estimates. Deleting a trip or a booking asks for confirmation; in the web app other changes made in chat can be undone.
+Creating a booking creates its itinerary item (check-in and check-out for accommodation), linked by `booking_id`. Updating the booking updates those items rather than adding more. A time is stored only if the traveller or a document gave it; otherwise it is unknown. Deleting a booking keeps the items, sets `booking_id` to `None` and counts them as estimates. Deleting a trip or a booking asks for confirmation; other changes made in chat can be undone (web button or CLI`/undo`)
 
 ## 6. Data model (`storage.py`)
 

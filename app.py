@@ -64,9 +64,10 @@ def question_key(prefix, question):
 
 with st.sidebar:
     st.caption("🤖 AI system. It plans; it does not book.")
-    st.session_state.setdefault("user", st.query_params.get("u") or "demo")
-    user = st.text_input("Traveller ID", key="user",
-                         help="Keep it private: it opens your trips.").strip() or "demo"
+    guest = st.session_state.setdefault("guest", f"guest-{uuid.uuid4().hex[:12]}")
+    st.session_state.setdefault("user", st.query_params.get("u") or guest)
+    user = st.text_input("Traveller ID", key = "user",
+                         help="Keep it private: it opens your trips.").strip() or guest
     st.query_params["u"] = user
 
 if st.session_state.get("chat", {}).get("user") != user:

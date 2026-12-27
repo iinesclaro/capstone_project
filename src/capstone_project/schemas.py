@@ -240,7 +240,7 @@ class CreateBooking(TripRef, LocationFields):
     end_time: str | None = Field(
         None, pattern = CLOCK, description = "Check-out or arrival time. " + TIME_RULE)
     
-    cost: float = Field(description = "The price paid, in the trip's currency.")
+    cost: float = Field(description = "The price paid, in the trip's currency. Never convert: if the price is in another currency, ask the traveller for the amount in the trip's currency.")
 
     reference: str | None = Field(None, description = "Confirmation number")
 
