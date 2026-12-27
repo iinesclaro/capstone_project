@@ -1,27 +1,26 @@
 # Voyager AI
 
-**[Try Voyager AI – Live Web App](https://voyagerai-travel-planner.streamlit.app)**
+**[Try Voyager AI (live web app)](https://voyagerai-travel-planner.streamlit.app)**
 
-> **Note:** The deployed demo is publicly accessible. Do not enter sensitive personal information or upload confidential documents.
+> **Note:** the demo is publicly accessible. Do not enter sensitive personal information or upload confidential documents.
 
-An AI travel planner. Chat with an agent to create trips, build and adjust itineraries, record the bookings you have already made, and keep track of your budget.
+An AI travel planner. Chat with an agent to create trips, build and adjust itineraries, record bookings you have already made, and track your budget.
 
-Voyager AI **plans, it does not book**: no purchases, no commissions, no live prices. What sets it apart is that the plan is grounded in *your* documents (flight and hotel confirmations, notes) and every date, time, price and sum is **re-checked by code after each change**, never by the model.
+Voyager AI **plans, it does not book**: no purchases, no commissions, no live prices. The plan is grounded in *your* documents, and dates, times, prices and sums are **checked by code after each change**.
 
-> Capstone project, Data Science (NOVA IMS). Team Voyager AI.
+> Capstone project, Bachelor's in Data Science (NOVA IMS), 2026-2027. Team Voyager AI.
 
 ## Features
 
-- **Conversational trip planning**: create a trip (destination, dates, travellers, optional budget) and edit it in natural language.
-- **One itinerary per trip**, made of timed items (activities, attractions, restaurants, transport).
-- **Bookings you already made**, recorded with their price. Prices from documents are verified against the document text.
-- **Budget tracking**: committed costs (bookings, amounts you gave) vs. estimated costs (the AI's ranges, labelled as estimates), by category.
-- **Code-side checks** after every change: overlaps, tight travel times, opening hours, trip dates, over-budget.
-- **One currency per trip**: every cost and total is in it; nothing is converted.
-- **Document uploads**: `.txt`, `.md`, `.csv`, `.json`, `.pdf`.
-- **Safe deletions**: deleting a trip or booking always asks you first. Deleting a booking keeps its itinerary items.
-- **Resumable conversations** and **Langfuse tracing**.
-- Two interfaces: a terminal CLI and a Streamlit web app.
+- Conversational trip planning, with one itinerary per trip.
+- Bookings you already made; prices taken from documents are checked against the document text.
+- Budget tracking: committed costs against estimated ranges, by category.
+- Code checks for overlaps, travel time, opening hours, trip dates and budget.
+- One currency per trip; nothing is converted.
+- Document uploads: `.txt`, `.md`, `.csv`, `.json`, `.pdf`.
+- Confirmation before deleting a trip or booking, and undo for other changes.
+- Resumable conversations and Langfuse tracing.
+- A Streamlit web app and a terminal CLI.
 
 ## Quick start
 
@@ -31,52 +30,30 @@ Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
 git clone <repo-url>
 cd capstone-project
 uv sync
-```
-
-Create a `.env` file in the project root (see [Configuration](#configuration)):
-
-```env
-ANTHROPIC_API_KEY=your-key-here
-```
-
-Run the terminal version:
-
-```bash
-uv run capstone-project
-```
-
-Run the web app:
-
-```bash
-uv run --no-sync streamlit run app.py
-```
-
-`--no-sync` tells `uv` not to check or modify the environment's dependencies before launching Streamlit. Just make sure you've already run `uv sync` after cloning or changing dependencies.
-
-Run the tests (none reach the network):
-
-```bash
-uv run pytest
+cp .env.example .env      # then fill in ANTHROPIC_API_KEY
+uv run capstone-project   # terminal
+uv run streamlit run app.py   # web app
+uv run pytest             # tests
 ```
 
 ### CLI commands
 
-| Command            | What it does                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `/help`          | List the commands                                                                                             |
-| `/data`          | Show the stored trips                                                                                         |
-| `/upload <path>` | Add a document the agent can read                                                                             |
-| `/docs`          | List uploaded documents                                                                                       |
-| `/clear`         | Start a new conversation (data is kept)                                                                       |
-| `/undo`          | Undo the agent's last action (unavailable for turns containing both an item removal and a confirmed deletion) |
-| `/quit`          | Exit                                                                                                          |
+| Command            | What it does                                                      |
+| ------------------ | ----------------------------------------------------------------- |
+| `/help`          | List the commands                                                 |
+| `/data`          | Show the stored trips                                             |
+| `/upload <path>` | Add a document the agent can read                                 |
+| `/docs`          | List uploaded documents                                           |
+| `/clear`         | Start a new conversation (data is kept)                           |
+| `/undo`          | Undo the last change to the plan (not after a confirmed deletion) |
+| `/quit`          | Exit                                                              |
 
-Start with `--trace` to print every model request and reply, plus each message's trace id.
+Start with `--trace` to print model requests, replies and trace IDs.
 
 ### Example
 
 ```
-YOU > Plan 3 days in Lisbon from 2027-03-10 to 2027-03-13 for 2 people, budget 600 EUR. We like food and walking.
+YOU > Plan a trip to Lisbon from 2027-03-10 to 2027-03-13 for 2 people, budget 600 EUR. We like food and walking.
 YOU > /upload hotel.txt
 YOU > Add my hotel booking from the document.
 YOU > Add lunch on the 11th at 12:30 somewhere in Alfama.
@@ -84,82 +61,94 @@ YOU > Add lunch on the 11th at 12:30 somewhere in Alfama.
 
 ## Configuration
 
-Settings are read from the environment (or `.env`) in `src/capstone_project/config.py`. A variable already set in the environment wins over `.env`.
+Read from the environment or `.env`. An environment variable wins over `.env`.
 
-| Variable                                          | Default                                          | Purpose                                                                                         |
-| ------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `PROVIDER`                                      | `anthropic`                                    | `anthropic` or `google`                                                                     |
-| `MODEL`                                         | `claude-haiku-5-5` / `gemini-3.5-flash-lite` | Model name for the provider                                                                     |
-| `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY`        | none                                             | Key for the chosen provider                                                                     |
-| `WEB_SEARCH`                                    | `true`                                         | Claude only: allow its web search tool                                                          |
-| `MONGODB_URI`                                   | none                                             | If set, data lives in MongoDB (database `travel-planner`); otherwise in `data/voyager.json` |
-| `DATA_DIR`                                      | `data`                                         | Folder of the JSON store                                                                        |
-| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | none                                             | Both set = tracing on                                                                           |
-| `LANGFUSE_BASE_URL`                             | `https://cloud.langfuse.com`                   | Langfuse region or server                                                                       |
-| `LANGFUSE_TRACING_ENABLED`                      | `true`                                         | `false` disables tracing even with keys                                                       |
-| `LANGFUSE_TRACING_ENVIRONMENT`                  | `default`                                      | Tag on every trace                                                                              |
-| `TRACE_CONTENT`                                 | `false`                                        | `true` puts message and tool content in traces                                                |
+| Variable                                          | Default                                          | Purpose                                                                      |
+| ------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `PROVIDER`                                      | `anthropic`                                    | `anthropic` or `google`                                                  |
+| `MODEL`                                         | `claude-haiku-5-5` / `gemini-3.5-flash-lite` | Model for the provider                                                       |
+| `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY`        | none                                             | Key for the chosen provider                                                  |
+| `WEB_SEARCH`                                    | `true`                                         | Claude only: allow web search                                                |
+| `MONGODB_URI`                                   | none                                             | If set, data lives in MongoDB (`travel-planner`); otherwise in a JSON file |
+| `DATA_DIR`                                      | `data`                                         | Folder of the JSON store                                                     |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | none                                             | Both set turns tracing on                                                    |
+| `LANGFUSE_BASE_URL`                             | `https://cloud.langfuse.com`                   | Langfuse region or server                                                    |
+| `LANGFUSE_TRACING_ENABLED`                      | `true`                                         | `false` turns tracing off                                                  |
+| `LANGFUSE_TRACING_ENVIRONMENT`                  | `default`                                      | Tag on every trace                                                           |
+| `TRACE_CONTENT`                                 | `false`                                        | `true` records message and tool content                                    |
+| `TRACE_RETENTION`                               | none                                             | Retention period shown in the privacy notice                                 |
+| `CONTACT_EMAIL`                                 | `the project team`                             | Contact shown in the privacy notice                                          |
 
-Set in code: `EFFORT` (`medium`), `MAX_ROUNDS` (10 tool rounds per message), `MAX_ITEM_COST`, `MAX_UPLOAD_BYTES` (5 MB).
+## Deployment
+
+The web app runs on Streamlit Community Cloud.
+
+1. Create an app from this GitHub repository, on the default branch, with `app.py` as the main file.
+2. In the advanced settings, choose Python 3.14.
+3. Add the variables above as top-level entries in the app's Secrets. Never commit them.
+4. Set `MONGODB_URI` so data survives restarts, and allow the app's connections in the database's network access settings.
+5. After deploying, send one message and check that its trace appears in Langfuse.
+
+Dependencies are installed from `uv.lock`.
+
+## Evaluation
+
+`evals/cases.jsonl` holds labelled cases. The script runs them against the real model (it uses API credits) and grades the stored data:
+
+```bash
+uv run python evals/run_evals.py --sets 1 --trials 2
+```
+
+Results are written to `data/evals/`.
 
 ## Project structure
 
 ```
-app.py                      Streamlit web app
+app.py                   Streamlit web app
 src/capstone_project/
-  agent.py                  The agent loop
-  llm.py                    Claude and Gemini adapters
-  tools.py, schemas.py      Tools the model can call, and their argument models
-  verify.py                 Rules, checks and budget arithmetic
-  storage.py                Repo + JSON / MongoDB document stores
-  documents.py              Uploaded documents
-  conversations.py          Resumable conversations
-  context.py                Per-user context and plan view
-  tracing.py                Langfuse tracing
-  prompts.py, config.py     System prompt, settings
-  cli.py                    Terminal interface
-tests/                      pytest suite
-docs/
-  ARCHITECTURE.md           How it works, in detail
-  TOOLS.md                  Tool reference (TODO)
+  agent.py               Agent loop
+  llm.py                 Claude and Gemini adapters
+  tools.py, schemas.py   Tools and argument models
+  verify.py              Rules, checks and budget arithmetic
+  storage.py             Repo and JSON / MongoDB stores
+  documents.py           Uploaded documents
+  conversations.py       Resumable conversations
+  context.py             Per-user context and plan view
+  actions.py             Undo, confirmations, export and erasure
+  ui.py                  Display helpers
+  tracing.py             Langfuse tracing
+  prompts.py, config.py  Prompts and settings
+  cli.py                 Terminal interface
+tests/                   pytest suite
+evals/                   Model evaluation
+docs/                    ARCHITECTURE.md and TOOLS.md
 ```
 
-For the design, the agent loop, the rules and the data model, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and [docs/TOOLS.md](docs/TOOLS.md) for the tools.
 
-## How it works, in short
+## How it works
 
-1. You send a message. The agent forwards it to the LLM with a system prompt and the available tools.
-2. The LLM asks to call tools (create a trip, add itinerary items, read a document...). The code validates the arguments, runs the tool and returns the result.
-3. Tools that change a plan return the updated budget and the issues found by the code. The model reports them to you.
-4. The loop repeats until the model answers (at most 10 tool rounds per message).
+1. You send a message; the agent forwards it to the model with a system prompt and the tools.
+2. The model asks to call tools. The code validates the arguments, runs them and returns the results.
+3. Tools that change a plan return the budget and any issues found by code.
+4. This repeats until the model answers, for at most 10 tool rounds.
 
-Hard rule violations are refused and nothing is saved; softer problems (an overlap, a closed attraction) are saved and reported.
+Hard rule violations are refused; softer problems are saved and reported.
 
 ## Limitations
 
-- It does not make bookings or show live prices.
-- Prices of restaurants and activities are the AI's estimates (ranges, counted at their midpoint); hotel and flight prices come from your bookings.
-- No currency conversion: give prices in the trip's currency.
-- The web app has no authentication: the user name is only a key for your data. Do not use it for private data on a shared server.
-- Document text and conversations are sent to the AI provider.
-
-## Status and TODO
-
-- [X] Agent loop, tools, verification rules, budget arithmetic
-- [X] JSON and MongoDB storage, per-user isolation
-- [X] CLI with document upload and resumable conversations
-- [X] Claude and Gemini adapters, Langfuse tracing
-- [X] Test suite for the core (agent, tools, verify, storage, llm, config, CLI)
-- [X] **Fix and finish the Streamlit app** (field names, imports, conversation resume)
-- [X] Write `docs/TOOLS.md`, `tests/test_tracing.py` and `tests/test_app.py`
-- [X] Remove the placeholder in `src/capstone_project/__init__.py`
-- [ ] Deployment instructions
-- [ ] Evaluation: scenarios and success criteria
-- [ ] Team
+- No bookings or live prices. Restaurant and activity prices are estimates.
+- No currency conversion.
+- No authentication: anyone with your traveller ID or page link can see your data.
+- Messages and documents the agent reads are sent to the AI provider.
 
 ## Team
 
-TODO: add team members and roles.
+| Member                   | Email                   | Role                        | Key contributions                                                                                                                                                                         | Owned modules                                                                                                                                                                                                                                                                                                             |
+| ------------------------ | ----------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beatriz Alves (20241747) | 20241747@novaims.unl.pt | Product & Front-end Lead    | User experience, Streamlit interface, prompt design, tool definition and documentation, document retrieval logic, repository and environment setup (uv), automated testing and deployment | `app.py`, `ui.py`, `actions.py`, `prompts.py`, `tools.py`, `context.py`, `conftest.py`, `test_tools.py`, `test_app.py`, `TOOLS.md`, `pyproject.toml`, `uv.lock`                                                                                                                                   |
+| Inês Claro (20241760)   | 20241760@novaims.unl.pt | AI & Core Architecture Lead | Agent orchestration, Claude API and function-calling flow, state and storage persistence (including MongoDB), schemas, configuration, CLI entry points                                    | `cli.py`, `agent.py`, `schemas.py`, `storage.py`, `conversations.py`, `config.py`, `__init__.py`, `.env.example`, `test_agent.py`, `test_currency_validation.py`, `test_config.py`,`test_storage.py`, `test_storage_mongo.py`, `test_conversations.py`, `test_cli.py`, `ARCHITECTURE.md` |
+| Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`,`test_documents.py`                                                                                                                                                                   |
 
 ## Licence
 
