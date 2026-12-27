@@ -27,7 +27,7 @@ Voyager AI **plans, it does not book**: no purchases, no commissions, no live pr
 Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/iinesclaro/capstone_project.git
 cd capstone-project
 uv sync
 cp .env.example .env      # then fill in ANTHROPIC_API_KEY
