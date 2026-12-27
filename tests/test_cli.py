@@ -97,3 +97,16 @@ def test_upload_does_not_store_a_file_without_text(monkeypatch, capsys, script, 
 
     assert "no readable text" in capsys.readouterr().out
     assert ctx.docs.names() == ["hotel.txt"]
+
+def test_undo_reverts_the_last_change(monkeypatch, capsys, script, ctx):
+    lunch = {"op": "add", "title": "Lunch", "kind": "restaurant", "day": "2027-03-11",
+             "start": "12:30", "end": "13:30", "cost_low": 15, "cost_high": 25}
+    model = script(
+        Reply("r1", calls=[Call("c1", "update_itinerary", {"operations": [lunch]})]),
+        Reply("r2", text="Added."),
+    )
+
+    run_cli(monkeypatch, ctx, model, "Add lunch.\n/undo\n")
+
+    assert "Undone." in capsys.readouterr().out
+    assert ctx.repo.items(ctx.repo.itinerary(1)["id"]) == []

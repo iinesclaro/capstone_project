@@ -8,7 +8,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from capstone_project import agent, config, documents, llm, tools, tracing
+from capstone_project import actions, agent, config, documents, llm, tools, tracing
 from capstone_project.context import make_context
 from capstone_project.conversations import Conversations
 
@@ -18,6 +18,7 @@ COMMANDS = {
     "/upload": "add a document the agent can read: /upload <path> (.txt, .md, .csv, .json or .pdf)",
     "/docs": "list the uploaded documents",
     "/clear": "start a new conversation without deleting stored data (the last one is otherwise resumed on start)",
+    "/undo": "undo the last change to the plan",
     "/quit": "exit"
 }
 
@@ -109,10 +110,12 @@ def main(argv: list[str] | None = None) -> int:
 
     previous_id: str | None = None
     conversation_id = uuid.uuid4().hex # generates a unique identifier for the whole conversation
-
+    undo: dict | None = None  # the plan before the last change
+    answers: list[str] = []  # what the model still has to be told
     print("The agent is ready - model: ", config.MODEL)
     resumed = conversations.resume(model) # carries on where the last run stopped
     if resumed is not None:
+        answers = resumed["answers"]
         previous_id, conversation_id = resumed["previous_id"], resumed["id"]
         if previous_id is not None:
             print("Resumed your last conversation. Type /clear to start a new one.")
@@ -150,47 +153,69 @@ def main(argv: list[str] | None = None) -> int:
                     print("\nNo documents uploaded. Use /upload <path>.")
             elif command == "/clear": # resets the conversation identifiers
                 previous_id = None
+                answers = []
                 conversation_id = uuid.uuid4().hex
                 conversations.save(model, conversation_id, None, [], []) # saved empty: a restart must not bring the old one back
                 print("\nNew conversation: the data remains")
+            elif command == "/undo":
+                if undo is None:
+                    print("\nNothing to undo.")
+                else:
+                    actions.restore(ctx.repo.store, ctx.repo.user_id, undo)
+                    undo = None
+                    answers.append("I undid the last change to the plan.")
+                    conversations.save(model, conversation_id, previous_id, [], answers)
+                    print("\nUndone.")
             else:
                 print(f"\nUnknown command: {command}. Type /help to see all the commands.")
             continue
 
         turn = agent.Turn() # creates a new Turn object for the current iteration
+        before = actions.snapshot(ctx.repo.store, ctx.repo.user_id)
+        deleted = False
+
+        def ask_user(question: str) -> bool:
+            nonlocal deleted
+            approved = confirm(question)
+            deleted = deleted or approved
+            return approved
 
         try:
             # CALLS THE ASK FUNCTION
             agent.ask(
                 model,
-                message,
+                actions.compose(answers, message),
                 previous_id,
-                lambda name, arguments: tools.run_tool(name, arguments, ctx, confirm),
+                lambda name, arguments: tools.run_tool(name, arguments, ctx, ask_user),
                 config.MAX_ROUNDS,
                 turn,
-                on_log = lambda line: print(f"\n{line}"), # prints each line in the terminal (the user can see what the agent is doing)
+                on_log = lambda line: print(f"\n{line}"), # the user can see what the agent is doing
                 conversation_id = conversation_id,
             )
         except Exception as error:  # noqa: BLE001 - explain() re-raises anything that is a bug
             print(f"\n{llm.explain(error)}") # generates a readable error message
 
-            if options.trace and turn.trace_id: # if tracing is enabled and the ID exists, prints it
+            if options.trace and turn.trace_id:
                 print(f"\ntrace {turn.trace_id}")
 
             if getattr(error, "status_code", None) == 404 and previous_id is not None:
-
-                """ This handles the 404 error that can appear if the API no longer finds the referrenced conversation or iteraction. It starts a new conversation. """
-
+                # the API no longer finds the conversation: start a new one
                 previous_id = None
                 conversation_id = uuid.uuid4().hex
-                conversations.save(model, conversation_id, None, [], [])
+                conversations.save(model, conversation_id, None, [], answers)
                 print("\nThe stored conversation is gone, or the model name is unknown: the next message starts a new conversation.")
 
-            print("\nAny tool lines above already happened. Check /data before sending it again.")
+            print("\nAny tool lines above already happened. Check /data, or type /undo, before sending it again.")
             continue
-        
+        finally: # also runs after an error: tools may already have changed the plan
+            if deleted:
+                undo = None # a confirmed deletion is final, as on the web page
+            elif actions.snapshot(ctx.repo.store, ctx.repo.user_id) != before:
+                undo = before
+
         show(turn)
         if options.trace and turn.trace_id:
             print(f"\ntrace {turn.trace_id}")
         previous_id = turn.last_id
-        conversations.save(model, conversation_id, previous_id, [], []) # so that a restart can carry on from here
+        answers.clear()
+        conversations.save(model, conversation_id, previous_id, [], answers) # so that a restart can carry on from here
