@@ -175,3 +175,12 @@ def test_a_declined_trip_deletion_keeps_the_documents(ctx):
 
     assert run(ctx, "delete_trip", {})["deleted"] is False
     assert ctx.docs.names() == ["hotel.txt"] and ctx.repo.trips()
+
+def test_the_price_check_reads_common_number_formats(ctx):
+    cases = [("a.csv", "hotel,389.00", 389), ("b.txt", "Total EUR 1,249", 1249),
+             ("c.txt", "Total 1 249,00", 1249), ("d.txt", "Fare 89.4 EUR", 89.4)]
+    for name, text, amount in cases:
+        ctx.docs.add(name, text)
+        assert ctx.docs.mentions_amount(name, amount), text
+    ctx.docs.add("e.txt", "Total 1,249.50")
+    assert not ctx.docs.mentions_amount("e.txt", 249.50)
