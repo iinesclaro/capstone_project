@@ -211,5 +211,5 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 
 - [ ] Add a system diagram image and a sequence diagram of one tool round to this file.
 - [ ] Deployment notes (hosting for Streamlit, MongoDB Atlas, secrets handling).
-- [ ] Evaluation section: how the agent is evaluated beyond unit tests (scenarios, success criteria, Langfuse datasets).
-- [ ] Limitations and ethics section (AI disclosure, data sent to the provider, no authentication, approximate exchange rates).
+- [ ] Evaluation section: how the agent is evaluated beyond unit tests (scenarios, success criteria).
+- [ ] Limitations and ethics section (AI disclosure, data sent to the provider, no authentication).

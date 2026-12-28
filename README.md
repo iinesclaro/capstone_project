@@ -28,7 +28,7 @@ Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/iinesclaro/capstone_project.git
-cd capstone-project
+cd capstone_project
 uv sync
 cp .env.example .env      # then fill in ANTHROPIC_API_KEY
 uv run capstone-project   # terminal
@@ -148,7 +148,7 @@ Hard rule violations are refused; softer problems are saved and reported.
 | ------------------------ | ----------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Beatriz Alves (20241747) | 20241747@novaims.unl.pt | Product & Front-end Lead    | User experience, Streamlit interface, prompt design, tool definition and documentation, document retrieval logic, repository and environment setup (uv), automated testing and deployment | `app.py`, `ui.py`, `actions.py`, `prompts.py`, `tools.py`, `context.py`, `conftest.py`, `test_tools.py`, `test_app.py`, `TOOLS.md`, `pyproject.toml`, `uv.lock`                                                                                                                                   |
 | Inês Claro (20241760)   | 20241760@novaims.unl.pt | AI & Core Architecture Lead | Agent orchestration, Claude API and function-calling flow, state and storage persistence (including MongoDB), schemas, configuration, CLI entry points                                    | `cli.py`, `agent.py`, `schemas.py`, `storage.py`, `conversations.py`, `config.py`, `__init__.py`, `.env.example`, `test_agent.py`, `test_currency_validation.py`, `test_config.py`,`test_storage.py`, `test_storage_mongo.py`, `test_conversations.py`, `test_cli.py`, `ARCHITECTURE.md` |
-| Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`,`test_documents.py`                                                                                                                                                                   |
+| Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`                                                                                                                                                                                         |
 
 ## Licence
 
