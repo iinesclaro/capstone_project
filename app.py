@@ -64,9 +64,10 @@ def question_key(prefix, question):
 
 with st.sidebar:
     st.caption("🤖 AI system. It plans; it does not book.")
-    st.session_state.setdefault("user", st.query_params.get("u") or "demo")
-    user = st.text_input("Traveller ID", key="user",
-                         help="Keep it private: it opens your trips.").strip() or "demo"
+    guest = st.session_state.setdefault("guest", f"guest-{uuid.uuid4().hex[:12]}")
+    st.session_state.setdefault("user", st.query_params.get("u") or guest)
+    user = st.text_input("Traveller ID", key = "user",
+                         help="Keep it private: it opens your trips.").strip() or guest
     st.query_params["u"] = user
 
 if st.session_state.get("chat", {}).get("user") != user:
@@ -137,8 +138,9 @@ with st.sidebar:
     type=["txt", "md", "csv", "json", "pdf"],
     key=f"uploader-{user}",
     max_upload_size=5)
+    processed = st.session_state.setdefault("processed_uploads", set())
     for upload in uploads or []:
-        if upload.name in ctx.docs.names():
+        if upload.file_id in processed:  # stored once: a deleted document must not come back
             continue
         try:
             text = documents.read_text(upload.name, upload.getvalue())
@@ -146,6 +148,7 @@ with st.sidebar:
                 st.warning(f"{upload.name} has no readable text, so it was not stored.")
                 continue
             ctx.docs.add(upload.name, text)
+            processed.add(upload.file_id)
             st.success(f"{upload.name} uploaded.")
         except Exception as error:  # noqa: BLE001 - shown to the user
             st.error(f"{upload.name}: {error}")

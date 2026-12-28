@@ -95,8 +95,31 @@ def grade(expect: dict[str, Any], before: Data, after: Data) -> bool:
         return gone == wanted and counts == (0, len(wanted), 0)
     if "added" in expect:
         want = expect["added"]
-        return (counts == (1, 0, 0) and done["added"][0]["in"] == want["in"]
-                and matches(done["added"][0]["row"], want["fields"]))
+
+        expected_additions = [
+            {"in": want["in"], "fields": want["fields"]},
+            *expect.get("also_added", []),
+        ]
+
+        if counts != (len(expected_additions), 0, 0):
+            return False
+
+        unmatched = done["added"].copy()
+
+        for expected in expected_additions:
+            found = False
+
+            for i, actual in enumerate(unmatched):
+                if (actual["in"] == expected["in"]
+                        and matches(actual["row"], expected["fields"])):
+                    unmatched.pop(i)
+                    found = True
+                    break
+
+            if not found:
+                return False
+
+        return len(unmatched) == 0
     want = expect["changed"]
     if counts != (0, 0, 1):
         return False

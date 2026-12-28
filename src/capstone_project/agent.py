@@ -102,8 +102,9 @@ def _loop(
     if instruction is None:
         research = (prompts.RESEARCH_ON if config.WEB_SEARCH and config.PROVIDER == "anthropic"
             else prompts.RESEARCH_OFF)
-        instruction = prompts.INSTRUCTION.format(today = datetime.date.today(), research = research)
-    reply = model.send_text(prompts.USER_MESSAGE.format(text = message), previous_id, instruction)
+        instruction = prompts.INSTRUCTION.format(research = research)
+    user_message = prompts.USER_MESSAGE.format(today = datetime.date.today(), text = message)
+    reply = model.send_text(user_message, previous_id, instruction)
 
     while True: # creates the agent loop
         turn.last_id = reply.id

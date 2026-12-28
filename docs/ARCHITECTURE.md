@@ -135,7 +135,7 @@ Each trip uses one currency, and every stored amount and budget total is in it. 
 
 ### Bookings in the itinerary
 
-Creating a booking creates its itinerary item (check-in and check-out for accommodation), linked by `booking_id`. Updating the booking updates those items rather than adding more. A time is stored only if the traveller or a document gave it; otherwise it is unknown. Deleting a booking keeps the items, sets `booking_id` to `None` and counts them as estimates. Deleting a trip or a booking asks for confirmation; in the web app other changes made in chat can be undone.
+Creating a booking creates its itinerary item (check-in and check-out for accommodation), linked by `booking_id`. Updating the booking updates those items rather than adding more. A time is stored only if the traveller or a document gave it; otherwise it is unknown. Deleting a booking keeps the items, sets `booking_id` to `None` and counts them as estimates. Deleting a trip or a booking asks for confirmation; other changes made in chat can be undone (web button or CLI`/undo`)
 
 ## 6. Data model (`storage.py`)
 
@@ -176,7 +176,7 @@ One Langfuse trace per user message (`travel_planner` agent observation) with ne
 
 ### CLI (`cli.py`)
 
-Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/quit`. Confirmation questions for deletions are asked in the terminal (`[y/N]`, anything but yes declines). `--trace` prints every request and reply and each message's trace id. Output is forced to UTF-8 for Windows pipes.
+Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/undo`and`/quit`. Confirmation questions for deletions are asked in the terminal (`[y/N]`, anything but yes declines). `/undo` reverses the last successful data-changing action, but is unavailable for a turn that both removes an item and includes a confirmed deletion, to prevent undoing an explicitly approved deletion.`--trace` prints every request and reply and each message's trace id. Output is forced to UTF-8 for Windows pipes.
 
 ### Web app (`app.py`, Streamlit)
 
@@ -200,7 +200,7 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 | `test_conversations.py`       | Resuming conversations after a restart                                                      |
 | `test_cli.py`                 | Terminal output, commands, uploads                                                          |
 | `test_config.py`              | Settings and defaults                                                                       |
-| `test_tracing.py`             | DESCRIPTION HERE                                                                            |
+| `test_tracing.py`             | Langfuse tracing setup, trace and span creation, metadata                                   |
 | `test_app.py`                 | Booking items, date margin, confirmations, web consent screen                               |
 
 ---
