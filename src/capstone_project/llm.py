@@ -232,6 +232,7 @@ class ClaudeModel:
             calls = [Call(b.id, b.name, dict(b.input)) for b in response.content if b.type == "tool_use"]
             text = "".join(b.text for b in content if b.type == "text").strip()
             tracing.model_result(generation, response.model, text, calls, tokens_in, tokens_out)
+        _trace_server_tools(produced)
         still_paused = response.stop_reason == "pause_turn"
         if content and status != "refusal" and not still_paused:
             # sent back as it came, thinking blocks included
@@ -243,6 +244,22 @@ class ClaudeModel:
         _log_reply(reply)
         return reply
 
+def _trace_server_tools(blocks: list[Any]) -> None:
+    """A span for each tool Anthropic ran inside the request (web search). These never go
+    through run_tool. The API gives no timing for them, so the span's duration means nothing."""
+    results = {b.tool_use_id: b for b in blocks if b.type == "web_search_tool_result"}
+    for block in blocks:
+        if block.type != "server_tool_use":
+            continue
+        with tracing.tool_call(block.name, block.id, dict(block.input)) as span:
+            result = results.get(block.id)
+            if result is None:
+                tracing.tool_failed("no_result")
+            elif isinstance(result.content, list):
+                found = [{"title": r.title, "url": r.url} for r in result.content]
+                tracing.tool_result(span, {"results": found})
+            else:
+                tracing.tool_failed(result.content.error_code)
 
 def _plain(block: Any) -> Any:
     """json.dumps(default=): the SDK's response blocks as the dicts the API accepts back. Fields

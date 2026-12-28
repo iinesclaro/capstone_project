@@ -660,4 +660,7 @@ def run_tool(name: str, arguments: Any, context: Context, confirm: Confirm) -> R
             "error": f"{name} failed: {str(error).rstrip('.')}. If it writes, it may or may not "
             "have changed the data: read it again before repeating it."
         }
-    return json.loads(json.dumps(result, default=str))
+    result = json.loads(json.dumps(result, default=str))
+    if "error" in result or result.get("saved") is False:
+        tracing.tool_failed("refused" if result.get("saved") is False else "error_result")
+    return result

@@ -1,10 +1,10 @@
-"""ClaudeModel keeps the conversation the Messages API does not: these tests read the requests
-it sends. GeminiModel has none: its server keeps the conversation, and mypy checks it."""
+""" ClaudeModel keeps the conversation the Messages API does not: these tests read the requests
+it sends. """
 
 from types import SimpleNamespace
 
 import pytest
-from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
+from anthropic.types import Message, TextBlock, ToolUseBlock, Usage, ServerToolUseBlock, WebSearchToolResultBlock
 
 from capstone_project import llm
 from capstone_project.llm import ToolResult
@@ -77,3 +77,15 @@ def test_a_result_with_an_error_key_is_sent_as_an_error():
 def test_explain_reraises_a_bug():
     with pytest.raises(ValueError):
         llm.explain(ValueError("bug"))
+
+def test_a_web_search_gets_its_own_tool_span(spans):
+    search = ServerToolUseBlock(type="server_tool_use", id="s1", name="web_search",
+                                input={"query": "Belem Tower hours"})
+    failed = WebSearchToolResultBlock(
+        type="web_search_tool_result", tool_use_id="s1",
+        content={"type": "web_search_tool_result_error", "error_code": "unavailable"})
+    model, _ = claude(message("m1", "end_turn", search, failed, TEXT))
+
+    model.send_text("When is it open?", None, "x")
+
+    assert [s.name for s in spans()].count("web_search") == 1

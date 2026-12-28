@@ -22,21 +22,37 @@ Voyager AI **plans, it does not book**: no purchases, no commissions, no live pr
 - Resumable conversations and Langfuse tracing.
 - A Streamlit web app and a terminal CLI.
 
-## Quick start
+## How to run
 
-Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
+**Online:** open https://voyagerai-travel-planner.streamlit.app (nothing to install).
+
+**Locally:** you need [uv](https://docs.astral.sh/uv/) and an Anthropic API key. uv installs Python 3.14 if it is missing.
 
 ```bash
 git clone https://github.com/iinesclaro/capstone_project.git
 cd capstone_project
 uv sync
-cp .env.example .env      # then fill in ANTHROPIC_API_KEY
-uv run capstone-project   # terminal
-uv run streamlit run app.py   # web app
-uv run pytest             # tests
+cp .env.example .env          # Windows: copy .env.example .env
 ```
 
-### CLI commands
+Open `.env` and set `ANTHROPIC_API_KEY`. Everything else is optional: without
+`MONGODB_URI` data is saved in `data/`, and without Langfuse keys tracing is off.
+
+```bash
+uv run streamlit run app.py   # web app, at http://localhost:8501
+uv run capstone-project       # or the terminal version
+uv run pytest                 # tests (no API key needed)
+uv run mypy                   # type check
+```
+
+**Try it:** click "Agree and start planning", then send:
+
+1. `Plan a trip to Lisbon from 2027-03-10 to 2027-03-13 for 2 people, budget 600 EUR.`
+2. Upload a `.txt` file containing `Hotel Alfama. Check-in 2027-03-10, check-out 2027-03-13. Total paid: 389.00 EUR.`
+3. `Add my hotel booking from the document.`
+4. `Add lunch on 11 March at 12:30 somewhere in Alfama.`
+
+## CLI commands
 
 | Command            | What it does                                                      |
 | ------------------ | ----------------------------------------------------------------- |

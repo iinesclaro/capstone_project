@@ -171,7 +171,6 @@ class UpdateTrip(CurrencyFields, TripRef):
     end_date: datetime.date | None = None
     budget: float | None = None
     travellers: int | None = None
-    currency: str | None = None
     preferences: str | None = None
 
 

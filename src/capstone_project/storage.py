@@ -110,6 +110,7 @@ class MongoDocStore:
         counter = self.db["counters"].find_one_and_update(
             {"_id": coll}, {"$inc": {"n": 1}}, upsert=True, return_document=ReturnDocument.AFTER
         )
+        assert counter is not None  # upsert with AFTER always returns the counter
         row = {"id": counter["n"], **fields}
         self.db[coll].insert_one(dict(row))
         return row
