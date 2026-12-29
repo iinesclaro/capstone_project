@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 # "1 249,00": thousands separated by spaces
 SPACED_NUMBER = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?(?!\d)")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# dates (2027-03-10, 10/03/2027) and times (07:15) are not prices
+DATE_OR_TIME = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}:\d{2}")
 
 
 def _parse_number(token: str) -> float | None:
@@ -84,6 +86,7 @@ class DocumentIndex:
             rows = csv.reader(io.StringIO(text))
             readings.append("\n".join(";".join(row) for row in rows))
         for reading in readings:
+            reading = DATE_OR_TIME.sub(" ", reading)
             tokens = NUMBER.findall(reading)
             tokens += [re.sub(r"\s", "", t) for t in SPACED_NUMBER.findall(reading)]
             for token in tokens:

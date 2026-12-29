@@ -191,6 +191,11 @@ def booking_problems(booking: Booking, trip: Trip | None = None) -> list[str]:
         end = datetime.date.fromisoformat(str(booking.get("end_date") or booking["start_date"]))
         if end < start:
             found.append("end is before start")
+        times = booking.get("start_time"), booking.get("end_time")
+        # flights may land at an earlier local time; a stay ends on another day
+        if (end == start and all(times) and booking.get("type") not in ("flight", "accommodation")
+                and times[1] <= times[0]):
+            found.append("end time is not after start time")
         if trip:
             margin = datetime.timedelta(days=1 if booking.get("type") == "flight" else 0)
             first = datetime.date.fromisoformat(str(trip["start_date"])) - margin
@@ -206,7 +211,7 @@ def _trip_problems(trip: Trip) -> list[str]:
     found = []
     if str(trip["end_date"]) < str(trip["start_date"]):
         found.append("end is before start")
-    if (trip.get("travellers") or 1) < 1:
+    if trip.get("travellers") is not None and trip["travellers"] < 1:
         found.append("travellers must be at least 1")
     if trip.get("budget") is not None and trip["budget"] < 0:
         found.append("the budget must not be negative")
@@ -254,17 +259,19 @@ def verify(trip: Trip, items: list[Item], bookings: list[Booking]) -> list[Issue
             rows = sorted(rows, key=lambda r: (minutes(r["start"]), minutes(r["end"])))
         except (KeyError, ValueError):
             continue
-        for a, b in zip(rows, rows[1:]):
+        a = rows[0]  # the item that ends latest so far
+        for b in rows[1:]:
             gap = minutes(b["start"]) - minutes(a["end"])
+            need = b.get("travel_minutes_from_previous")
             if gap < 0:
                 issue("overlap", f"{day}: #{a['id']} {a['title']} overlaps #{b['id']} {b['title']}",
                       a["id"], b["id"])
-                continue
-            need = b.get("travel_minutes_from_previous")
-            if need is not None and gap < need:
+            elif need is not None and gap < need:
                 issue("travel_too_tight",
                       f"{day}: {gap} min between {a['title']} and {b['title']}, about {need} min of "
                       "travel needed", a["id"], b["id"])
+            if minutes(b["end"]) >= minutes(a["end"]):
+                a = b
     summary = budget_summary(trip, items, bookings)
     if summary["over_budget"]:
         issue("over_budget", f"total {summary['total']:.2f} {summary['currency']} is over the "

@@ -173,6 +173,8 @@ def _sync_items(context: Context, booking: dict[str, Any]) -> None:
                   "location": booking.get("location"), "lat": booking.get("lat"),
                   "lon": booking.get("lon")}
         known = {k: v for k, v in fields.items() if v is not None}
+        if role == "main" and start_time and end_time:
+            known["end"] = end  # also when None, so an outdated end does not stay
         link = {"booking_id": booking["id"], "from_booking": role,
                 "flight_item": booking["type"] == "flight"}
         if match:

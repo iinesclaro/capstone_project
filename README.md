@@ -42,7 +42,6 @@ Open `.env` and set `ANTHROPIC_API_KEY`. Everything else is optional: without
 uv run streamlit run app.py   # web app, at http://localhost:8501
 uv run capstone-project       # or the terminal version
 uv run pytest                 # tests (no API key needed)
-uv run mypy                   # type check
 ```
 
 **Try it:** click "Agree and start planning", then send:
