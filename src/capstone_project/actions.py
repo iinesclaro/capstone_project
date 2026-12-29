@@ -6,6 +6,7 @@ from capstone_project import tools, tracing
 
 PLAN = ("trips", "itineraries", "items", "bookings")
 ALL = (*PLAN, "documents", "conversations", "users")
+UNDONE = "I undid the last change to the plan."  # told to the model with the next message
 
 
 def _rows(store, user_id, coll):

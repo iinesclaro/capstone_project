@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     actions.restore(ctx.repo.store, ctx.repo.user_id, undo)
                     undo = None
-                    answers.append("I undid the last change to the plan.")
+                    answers.append(actions.UNDONE)
                     conversations.save(model, conversation_id, previous_id, [], answers)
                     print("\nUndone.")
             else:

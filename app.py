@@ -113,7 +113,7 @@ def answer(question, yes):
 def undo():
     actions.restore(get_store(), user, chat["undo"])
     chat["undo"] = None
-    note("I undid the last change to the plan.")
+    note(actions.UNDONE)
 
 
 def erase():
