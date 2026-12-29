@@ -53,7 +53,7 @@ def test_one_bad_operation_saves_none_of_them(ctx):
     bad = {**good, "title": "Castle", "day": "2027-04-01"}
     result = run(ctx, "update_itinerary", {"operations": [good, bad]})
     assert result["saved"] is False
-    assert result["problems"]  # check the exact text once you've seen it
+    assert result["problems"]
     trip = ctx.repo.trips()[0]
     assert ctx.repo.items(ctx.repo.itinerary(trip["id"])["id"]) == []
 

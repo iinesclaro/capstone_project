@@ -24,10 +24,10 @@ def restore(store, user_id, before):
         for row_id in now.keys() - old.keys():
             store.delete(coll, row_id)
         for row_id, row in old.items():
-            if row_id in now:
-                store.update(coll, row_id, row)
-            else:
-                store.insert(coll, dict(row))  # its own id again: the same row coming back
+            if now.get(row_id) != row:
+                if row_id in now:
+                    store.delete(coll, row_id)
+                store.insert(coll, dict(row))
 
 
 def export(store, user_id):

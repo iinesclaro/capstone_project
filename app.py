@@ -13,9 +13,6 @@ from capstone_project.context import make_context, plan_view
 from capstone_project.conversations import Conversations
 from capstone_project.storage import make_docstore
 from capstone_project.verify import CATEGORIES
-from dotenv import load_dotenv
-
-load_dotenv()
 
 st.set_page_config(page_title="Voyager AI", page_icon="🧭", layout="wide")
 st.markdown(ui.CSS, unsafe_allow_html=True)

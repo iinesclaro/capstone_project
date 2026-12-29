@@ -71,6 +71,7 @@ def ask(
         turn.trace_id = tracing.trace_id(span)
         try:
             _loop(model, message, previous_id, run_tool, max_rounds, turn, on_log, instruction)
+        except Exception: turn.outcome = "error"; raise
         finally:
             tracing.end_turn(span, turn.outcome, turn.rounds, turn.reply)
     return turn
