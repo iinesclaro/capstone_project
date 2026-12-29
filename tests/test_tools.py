@@ -184,3 +184,8 @@ def test_the_price_check_reads_common_number_formats(ctx):
         assert ctx.docs.mentions_amount(name, amount), text
     ctx.docs.add("e.txt", "Total 1,249.50")
     assert not ctx.docs.mentions_amount("e.txt", 249.50)
+
+def test_a_long_document_is_cut_and_flagged(ctx):
+    ctx.docs.add("long.txt", "a" * 60_000)
+    result = run(ctx, "read_document", {"name": "long.txt"})
+    assert len(result["content"]) == 50_000 and result["truncated"] is True

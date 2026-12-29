@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from capstone_project import tracing, verify
+from capstone_project import tracing, verify, config
 from capstone_project.documents import DocumentIndex
 from capstone_project.schemas import (
     BookingID,
@@ -536,8 +536,16 @@ def read_document(context: Context, args: ReadDocument) -> Result:
         return {"documents": names} if names else {"documents": [], "note": "No documents uploaded."}
     if args.name not in names:
         return {"error": f"No document called {args.name}.", "documents": names}
-    content = context.docs.text(args.name)
-    return {"name": args.name, "content": content or ""}
+    content = context.docs.text(args.name) or ""
+    if len(content) <= config.MAX_DOC_CHARS:
+        return {"name": args.name, "content": content}
+    return {
+        "name": args.name,
+        "content": content[:config.MAX_DOC_CHARS],
+        "truncated": True,
+        "note": f"Only the first {config.MAX_DOC_CHARS} of {len(content)} characters are shown. "
+        "Tell the traveller the rest was not read.",
+    }
 
 
 TOOLS: dict[str, tuple[type[BaseModel], Callable[..., Any], str]] = {

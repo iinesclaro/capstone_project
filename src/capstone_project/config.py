@@ -51,6 +51,7 @@ DEFAULT_CURRENCY = "EUR"
 # Code-side limits (verify.py): what a plan may hold.
 MAX_ITEM_COST = 5000.0
 MAX_UPLOAD_BYTES = 5_000_000
+MAX_DOC_CHARS = 50_000  # how much of one document read_document returns
 
 LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")

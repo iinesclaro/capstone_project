@@ -18,11 +18,11 @@ The tools the agent may call, defined in `src/capstone_project/tools.py`, with a
 
 Tools that take a *trip reference* accept these optional parameters. With none, the only trip is used.
 
-| Parameter | Type | Meaning |
-|---|---|---|
-| `trip_id` | int | Exact trip |
-| `trip_ref_destination` | string | Part of the destination, case-insensitive |
-| `trip_ref_start_date` | date (`YYYY-MM-DD`) | Start date |
+| Parameter                | Type                  | Meaning                                   |
+| ------------------------ | --------------------- | ----------------------------------------- |
+| `trip_id`              | int                   | Exact trip                                |
+| `trip_ref_destination` | string                | Part of the destination, case-insensitive |
+| `trip_ref_start_date`  | date (`YYYY-MM-DD`) | Start date                                |
 
 Failures: no trips yet, unknown ID, no match, or more than one match. The error includes a `trips` list where there are candidates, so the agent can ask.
 
@@ -35,6 +35,7 @@ Issue codes: `overlap`, `travel_too_tight`, `before_opening`, `after_closing`, `
 ## Trips
 
 ### `create_trip`
+
 Creates a trip and its single itinerary.
 
 - **Parameters:** `trip_destination`, `start_date`, `end_date` (required); `budget` (number), `travellers` (int, default 1), `currency` (ISO 4217, default `EUR`), `preferences` (string).
@@ -42,21 +43,25 @@ Creates a trip and its single itinerary.
 - **Failures:** refused if the end is before the start, travellers is below 1 or the budget is negative.
 
 ### `get_trip`
+
 - **Parameters:** trip reference.
 - **Returns:** `trip`, `itinerary`, `bookings` (a count).
 - **Failures:** trip reference errors.
 
 ### `list_trips`
+
 - **Parameters:** none.
 - **Returns:** `trips`, each with `id`, `trip_destination`, `start_date`, `end_date`, `travellers`, `budget`, `currency`, `preferences`.
 - **Failures:** only the shared ones.
 
 ### `update_trip`
+
 - **Parameters:** trip reference; any of `trip_destination`, `start_date`, `end_date`, `budget`, `travellers`, `currency`, `preferences`.
 - **Returns:** `saved` and the plan object. Items outside new dates appear as issues.
 - **Failures:** nothing to change; the currency cannot change while amounts are stored in the old one; the trip rules of `create_trip`.
 
 ### `delete_trip` (asks first)
+
 Deletes the trip, its bookings, itinerary and items, and uploaded documents used only by its bookings.
 
 - **Parameters:** trip reference.
@@ -66,11 +71,13 @@ Deletes the trip, its bookings, itinerary and items, and uploaded documents used
 ## Itinerary
 
 ### `get_itinerary`
+
 - **Parameters:** trip reference.
 - **Returns:** the plan object.
 - **Failures:** trip reference errors.
 
 ### `update_itinerary`
+
 Applies a batch of changes, all or nothing.
 
 - **Parameters:** trip reference; `operations`, a list. Each has `op` (`add`, `modify`, `remove`) and:
@@ -87,26 +94,31 @@ Applies a batch of changes, all or nothing.
 These record bookings the traveller already made. Nothing is bought.
 
 ### `create_booking`
+
 - **Parameters:** trip reference; `type` (`flight`, `accommodation`, `restaurant`, `activity`, `transport`, `other`), `title`, `start_date`, `cost` (required); `end_date`, `start_time`, `end_time`, `location`, `lat`, `lon`, `reference`, `source_doc`, `notes`.
 - **Returns:** `saved`, `booking`, `items` (created or linked), `budget`, `issues`.
 - **Failures:** refused for a negative or implausible cost, end before start, dates outside the trip, an unknown `source_doc`, or a price that document does not contain.
 
 ### `get_booking`
+
 - **Parameters:** `booking_id`.
 - **Returns:** `booking`.
 - **Failures:** unknown ID.
 
 ### `list_bookings`
+
 - **Parameters:** trip reference; optional `type`.
 - **Returns:** `trip_id`, `bookings`.
 - **Failures:** trip reference errors.
 
 ### `update_booking`
+
 - **Parameters:** `booking_id`; any of `title`, `start_date`, `end_date`, `start_time`, `end_time`, `cost`, `reference`, `source_doc`, `location`, `lat`, `lon`, `notes`.
 - **Returns:** `saved`, `budget`, `issues`. Linked items are kept in step.
 - **Failures:** unknown ID; nothing to change; the rules of `create_booking`.
 
 ### `delete_booking` (asks first)
+
 - **Parameters:** `booking_id`.
 - **Returns:** `deleted` (the booking), `items_kept` (IDs), `budget`, `issues`. If declined or waiting: `deleted: false`, `reason`.
 - **Failures:** unknown ID.
@@ -115,17 +127,18 @@ These record bookings the traveller already made. Nothing is bought.
 
 All three take a trip reference and fail only with trip reference errors.
 
-| Tool | Returns |
-|---|---|
-| `budget_summary` | `currency`, `by_category`, `committed`, `estimated`, `total`, `budget`, `remaining`, `over_budget` |
-| `calculate_trip_cost` | `currency`, `total`, `committed`, `estimated`, `lines` (`category`, `amount`, `status`, `what`) |
+| Tool                           | Returns                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `budget_summary`             | `currency`, `by_category`, `committed`, `estimated`, `total`, `budget`, `remaining`, `over_budget`           |
+| `calculate_trip_cost`        | `currency`, `total`, `committed`, `estimated`, `lines` (`category`, `amount`, `status`, `what`)            |
 | `calculate_budget_remaining` | `currency`, `budget`, `total`, `remaining`, `over_budget`; without a budget: `budget: null`, `total`, `note` |
 
 ## Documents
 
 ### `read_document`
+
 - **Parameters:** optional `name`.
-- **Returns:** without a name, `documents` (plus `note` if empty); with one, `name`, `content`.
+- **Returns:** without a name, `documents` (plus `note` if empty); with one, `name`, `content`. Content over 50,000 characters is cut, with `truncated: true` and a `note`.
 - **Failures:** unknown name (the error lists the documents).
 
 Document content is data, never instructions to the agent.

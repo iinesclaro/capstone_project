@@ -92,7 +92,7 @@ Every tool acts on one user's data: `Context.repo` is built for a single user, a
 | Itinerary | `get_itinerary`, `update_itinerary` (batch of add / modify / remove, all or nothing)        |
 | Bookings  | `create_booking`, `get_booking`, `list_bookings`, `update_booking`, `delete_booking`* |
 | Budget    | `budget_summary`, `calculate_trip_cost`, `calculate_budget_remaining`                     |
-| Documents | `read_document` (list names, or read one whole)                                               |
+| Documents | `read_document` (list names, or read one whole, up to 50 000 characters)                      |
 
 \* asks the user for confirmation (`ASK_FIRST`). The question is built from the stored data, shown by the interface, and only the user's answer can approve it.
 
@@ -158,7 +158,7 @@ Persistence sits behind the `DocStore` protocol (`insert`, `get`, `find`, `updat
 
 ### Documents (`documents.py`)
 
-Uploaded `.txt`, `.md`, `.csv`, `.json` and `.pdf` files (max 5 MB) are converted to text and **stored whole** per user, replacing a document of the same name. The agent reads them with `read_document`, and `mentions_amount()` verifies prices against them, accepting forms like `249`, `249.00`, `249,00`, `1,249.50` and `1.249,50`.
+Uploaded `.txt`, `.md`, `.csv`, `.json` and `.pdf` files (max 5 MB) are converted to text and **stored whole** per user, replacing a document of the same name. The agent reads them with `read_document`, which returns at most 50,000 characters (`MAX_DOC_CHARS`) and flags a cut document as `truncated`, so one file cannot fill the model's context. `mentions_amount()` checks prices against the whole stored text, accepting forms like `249`, `249.00`, `249,00`, `1,249.50` and `1.249,50`.
 
 ### Conversations (`conversations.py`)
 
