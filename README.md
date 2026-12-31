@@ -51,6 +51,36 @@ uv run pytest                 # tests (no API key needed)
 3. `Add my hotel booking from the document.`
 4. `Add lunch on 11 March at 12:30 somewhere in Alfama.`
 
+## Troubleshooting
+
+### `ModuleNotFoundError: No module named 'capstone_project'`
+
+`uv sync` installs the project into `.venv`, and `uv run` keeps it in sync, so this error
+is not expected. A likely cause is a `.venv` that still points to an old path, for example
+after moving or renaming the project folder.
+
+Close the app and any editor terminals, then recreate the environment from the project root:
+
+```powershell
+# Windows PowerShell
+Remove-Item -Recurse -Force .venv
+uv sync
+```
+
+```bash
+# macOS/Linux
+rm -rf .venv && uv sync
+```
+
+Run everything through `uv run`, not plain `python` or `streamlit`. To check the setup:
+
+```bash
+uv run python -c "import sys, capstone_project; print(sys.executable); print(capstone_project.__file__)"
+```
+
+The first path should be inside this project's `.venv`, and the second inside its
+`src/capstone_project`.
+
 ## CLI commands
 
 | Command            | What it does                                                      |
