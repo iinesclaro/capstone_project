@@ -150,6 +150,31 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and [docs/TOOLS.
 
 Hard rule violations are refused; softer problems are saved and reported.
 
+## A failure we found through tracing
+
+**The problem: web searches were invisible.** Claude's `web_search` runs on Anthropic's side, inside the model request, so it never passes through `run_tool`, where our tool spans were created. A trace could not show whether the agent had searched, what it searched for, or whether the search failed.
+
+**The fix** (commit `ebb7a78`, 28 December 2026): `llm.py` now reads the search blocks in the model's response and records one `web_search` tool span per search, with the query, the titles and URLs found, and the error code if it failed. Queries and results are recorded only with `TRACE_CONTENT=true`.
+
+|                      | Before the fix                       | After the fix                        |
+| -------------------- | ------------------------------------ | ------------------------------------ |
+| Trace ID             | `a9f913078eaecf6bf8b5a4df9f428482` | `39ee0de47627c3dc2298f9f77762882c` |
+| Date                 | 20 December 2026                     | 31 December 2026                     |
+| Duration             | 40.79 s                              | 40.90 s                              |
+| `web_search` spans | none, although search was enabled    | 3                                    |
+
+**Before the fix** (20 December): no `web_search` spans between the model calls and the tools.
+
+<img src="docs/traces/before-fix.png" alt="Langfuse trace a9f91307 with model and tool spans but no web_search spans" width="500">
+
+**After the fix** (31 December): three `web_search` spans.
+
+<img src="docs/traces/after-fix.png" alt="Langfuse trace 39ee0de4 with three web_search spans" width="500">
+
+Input and output show as `undefined` because these traces were recorded without message and tool content.
+
+The two traces are separate runs that called different tools, so their durations and costs are not comparable. The API gives no timing for server-side searches: the duration of a `web_search` span means nothing, and the search time is part of the `messages.create` span.
+
 ## Limitations
 
 - No bookings or live prices. Restaurant and activity prices are estimates.
@@ -163,7 +188,7 @@ Hard rule violations are refused; softer problems are saved and reported.
 | ------------------------ | ----------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Beatriz Alves (20241747) | 20241747@novaims.unl.pt | Product & Front-end Lead    | User experience, Streamlit interface, prompt design, tool definition and documentation, document retrieval logic, repository and environment setup (uv), automated testing and deployment | `app.py`, `ui.py`, `actions.py`, `prompts.py`, `tools.py`, `context.py`, `conftest.py`, `test_tools.py`, `test_app.py`, `TOOLS.md`, `pyproject.toml`, `uv.lock`                                                                                                                                   |
 | Inês Claro (20241760)   | 20241760@novaims.unl.pt | AI & Core Architecture Lead | Agent orchestration, Claude API and function-calling flow, state and storage persistence (including MongoDB), schemas, configuration, CLI entry points                                    | `cli.py`, `agent.py`, `schemas.py`, `storage.py`, `conversations.py`, `config.py`, `__init__.py`, `.env.example`, `test_agent.py`, `test_currency_validation.py`, `test_config.py`,`test_storage.py`, `test_storage_mongo.py`, `test_conversations.py`, `test_cli.py`, `ARCHITECTURE.md` |
-| Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`, `test_documents.py`                                                                                                                                                                                        |
+| Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`, `test_documents.py`                                                                                                                                                                  |
 
 ## Licence
 
