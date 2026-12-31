@@ -79,11 +79,7 @@ def upload(ctx, argument: str) -> None:
     print(f"\nUploaded {path.name} ({len(text)} characters).")
 
 def main(argv: list[str] | None = None) -> int:
-    """
-
-    Parameters:
-    argv (optional): list of command-line arguments.
-    """
+    print("You are talking to an AI system, not a person.")
     parser = argparse.ArgumentParser(prog = "Voyager AI", description = "The AI travel planner.")
     parser.add_argument("--trace",
                         action = "store_true",

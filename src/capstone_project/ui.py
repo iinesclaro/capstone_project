@@ -7,8 +7,7 @@ ICONS = {"activity": "🎟️", "attraction": "🏛️", "restaurant": "🍽️"
          "flight": "✈️", "accommodation": "🛏️", "other": "📍"}
 
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600&display=swap');
-h1,h2,h3,.hero b{font-family:'Fraunces',Georgia,serif}
+h1,h2,h3,.hero b{font-family:Georgia,serif}
 .hero{background:#0B4F5C;color:#fff;border-radius:18px;padding:22px 26px;margin-bottom:12px}
 .hero b{font-size:2.2rem;display:block}
 .stop{display:flex;gap:14px;border-left:3px dashed #7FB3B8;padding:0 0 14px 14px;margin-left:8px}
