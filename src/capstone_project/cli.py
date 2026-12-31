@@ -21,6 +21,7 @@ COMMANDS = {
     "/undo": "undo the last change to the plan",
     "/quit": "exit"
 }
+PROVIDER_NAME = {"anthropic": "Anthropic (Claude)", "google": "Google (Gemini)"}
 
 def confirm(question: str) -> bool:
     """
@@ -78,8 +79,27 @@ def upload(ctx, argument: str) -> None:
         return
     print(f"\nUploaded {path.name} ({len(text)} characters).")
 
+def privacy_notice() -> str:
+    kept = config.TRACE_RETENTION or "as long as the tracing project's retention setting allows"
+    recorded = "also recorded" if config.TRACE_CONTENT else "not recorded"
+    return f"""
+You are talking to an AI system, not a person. It can be wrong: check prices, times and
+opening hours before you rely on them. It plans and does not book.
+
+- Stored: your ID, trips, itineraries, bookings, documents and conversations, until deleted.
+- Used for: planning your trips, with your agreement.
+- Sent to: {PROVIDER_NAME[config.PROVIDER]} (messages and the documents it reads, plus web
+  searches it makes), the database if one is set up, and Langfuse for monitoring. These may
+  process data outside the EU.
+- Monitoring: timing, token counts and errors are recorded. Message and document text is
+  {recorded}. Traces are kept {kept}.
+- Your rights: to get a copy of your data or delete it, contact {config.CONTACT}.
+  You can complain to the CNPD, Portugal's data protection authority.
+- There is no password. The terminal uses one shared ID, "default". Do not upload
+  passports, health or payment details.
+"""
+
 def main(argv: list[str] | None = None) -> int:
-    print("You are talking to an AI system, not a person.")
     parser = argparse.ArgumentParser(prog = "Voyager AI", description = "The AI travel planner.")
     parser.add_argument("--trace",
                         action = "store_true",
@@ -98,7 +118,10 @@ def main(argv: list[str] | None = None) -> int:
     if not config.API_KEY: # checks if the API key is configured
         print(f"No API key detected. Copy the .env.example file, change it to .env and fill in {config.KEY_NAME}.")
         return 1 # indicates the execution was unsucessful
-    
+
+    print(privacy_notice())
+    if not confirm("Do you agree and want to start planning?"):
+        return 0
     tracing.setup() # configures tracing (and flushes the traces when the program exits)
     ctx = make_context("default") # creates the storage system used to save and retrieve data
     model = llm.make_model(tools.DECLARATIONS) # creates the model and provides it with the available tool declarations so it knows which ones are available, what they do and the arguments they accept

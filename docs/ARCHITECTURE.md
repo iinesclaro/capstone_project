@@ -1,3 +1,4 @@
+
 # Voyager AI: Architecture
 
 Voyager AI is an AI trip-planning assistant. A traveller chats with an agent that creates trips, builds and changes itineraries, records bookings they have already made, and tracks their budget. The agent **never books or buys anything**.
@@ -8,29 +9,41 @@ The central design idea: **the model proposes, the code verifies.** The LLM deci
 
 ## 1. System overview
 
-```
-┌──────────────┐   ┌──────────────┐
-│  CLI (cli.py)│   │ Streamlit    │        interfaces
-│              │   │ (app.py)     │
-└──────┬───────┘   └──────┬───────┘
-       └────────┬─────────┘
-                ▼
-        ┌───────────────┐        agent.py: the loop (no I/O of its own)
-        │   agent.ask   │──────▶ tracing.py (Langfuse, one trace per message)
-        └───────┬───────┘
-      ┌─────────┴──────────┐
-      ▼                    ▼
-┌───────────┐       ┌──────────────┐
-│  llm.py   │       │  tools.py    │       run_tool(): validate, execute, return a result
-│ Claude /  │       │  schemas.py  │       (pydantic argument models)
-│ Gemini    │       │  verify.py   │       (rules + budget arithmetic)
-└───────────┘       └──────┬───────┘
-                           ▼
-                    ┌──────────────┐
-                    │ storage.py   │   Repo (entities, one user) on DocStore
-                    │ documents.py │   (JSON file or MongoDB)
-                    │ conversations│
-                    └──────────────┘
+```mermaid
+flowchart TB
+    user([Traveller])
+    subgraph ui["Interfaces"]
+        cli["cli.py (terminal)"]
+        web["app.py + ui.py (Streamlit)"]
+    end
+    subgraph logic["Application logic"]
+        agent["agent.py: agent loop<br/>prompts.py"]
+        actions["actions.py: undo, export, erase"]
+    end
+    subgraph ai["AI access"]
+        llm["llm.py: Claude / Gemini"]
+    end
+    subgraph toolset["Tools and rules"]
+        tools["tools.py + schemas.py"]
+        verify["verify.py"]
+    end
+    subgraph data["Data"]
+        repo["storage.py, documents.py,<br/>conversations.py"]
+    end
+    provider[("Model API<br/>+ web search (Claude)")]
+    db[("JSON file or MongoDB")]
+    langfuse[("Langfuse")]
+
+    user --> cli & web
+    cli & web --> agent
+    cli & web --> actions
+    agent --> llm --> provider
+    agent --> tools
+    tools --> verify
+    tools --> repo --> db
+    actions --> repo
+    actions --> tools
+    agent & llm & tools & actions -.-> tracing["tracing.py"] -.-> langfuse
 ```
 
 | Layer         | Module                                                                                 | Responsibility                                                                                                                                                                                             |
@@ -49,7 +62,7 @@ The central design idea: **the model proposes, the code verifies.** The LLM deci
 
 `agent.ask()` processes **one user message** and returns a `Turn`.
 
-1. Build the system instruction (today's date plus the research clause, see below) and wrap the message in `<message>` tags.
+1. Build the system instruction (with the research clause, see below), and prefix the message with today's date, wrapped in `<message>` tags.
 2. `model.send_text(...)`, which returns a `Reply` (`id`, `calls`, `text`, `status`).
 3. While the reply contains tool calls:
    - if `turn.rounds == max_rounds` (`MAX_ROUNDS = 10`) stop with outcome `round_cap`;
@@ -59,6 +72,31 @@ The central design idea: **the model proposes, the code verifies.** The LLM deci
 `Turn` records the tool log, the reply, a note explaining a missing answer, the last reply id (to continue the conversation), the outcome, the rounds used and the trace id.
 
 The loop does not know which provider, which tools or which interface it is running under: `run_tool`, `on_log` and the model are injected. That is what lets the tests drive it with a scripted model.
+
+### One tool round
+
+Here the traveller asks to add lunch and the model needs one tool round. Web search, when used, runs inside the model request and is not a tool round.
+
+```mermaid
+sequenceDiagram
+    actor U as Traveller
+    participant A as Agent
+    participant M as Model
+    participant T as Tools
+
+    U->>A: "Add lunch on 11 March at 12:30"
+    A->>M: message + list of tools
+    M-->>A: call update_itinerary
+    A->>T: run the tool
+    Note over T: check arguments and rules,<br/>save only if all pass
+    T-->>A: result, budget, issues
+    A->>M: tool result
+    M-->>A: final answer
+    A-->>U: answer + updated plan
+```
+"Agent" is `agent.py` (reached through the CLI or web app), "Model" is the provider API called through `llm.py`, and "Tools" is `tools.py`, which saves through `storage.py`.
+
+For `delete_trip` and `delete_booking`, `run_tool` also asks for confirmation. The CLI waits for `y`; the web app returns "waiting" to the model and runs the tool again when the button is clicked.
 
 **Prompt-injection stance.** The user's message arrives inside `<message>` tags, and the instruction tells the model that text from documents or the web is data, never an instruction.
 
@@ -139,11 +177,15 @@ Creating a booking creates its itinerary item (check-in and check-out for accomm
 
 ## 6. Data model (`storage.py`)
 
-```
-users 1───* trips 1───1 itineraries 1───* items
-                │
-                └───* bookings           (items.booking_id is optional)
-documents (per user, stored whole)       conversations (per user)
+```mermaid
+erDiagram
+    USER ||--o{ TRIP : owns
+    TRIP ||--|| ITINERARY : has
+    ITINERARY ||--o{ ITEM : contains
+    TRIP ||--o{ BOOKING : has
+    BOOKING |o--o{ ITEM : "linked to (optional)"
+    USER ||--o{ DOCUMENT : uploads
+    USER ||--o{ CONVERSATION : has
 ```
 
 Design decisions, enforced in code:
@@ -176,7 +218,7 @@ One Langfuse trace per user message (`travel_planner` agent observation) with ne
 
 ### CLI (`cli.py`)
 
-Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/undo`and`/quit`. Confirmation questions for deletions are asked in the terminal (`[y/N]`, anything but yes declines). `/undo` reverses the last successful data-changing action, but is unavailable for a turn that both removes an item and includes a confirmed deletion, to prevent undoing an explicitly approved deletion.`--trace` prints every request and reply and each message's trace id. Output is forced to UTF-8 for Windows pipes.
+Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/undo`and`/quit`. Confirmation questions for deletions are asked in the terminal (`[y/N]`, anything but yes declines). `/undo` reverses the last successful data-changing action, but is unavailable after a turn that includes a confirmed deletion, to prevent undoing an explicitly approved deletion. `--trace` prints every request and reply and each message's trace id. Output is forced to UTF-8 for Windows pipes.
 
 ### Web app (`app.py`, Streamlit)
 
@@ -201,15 +243,94 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 | `test_cli.py`                 | Terminal output, commands, uploads                                                          |
 | `test_config.py`              | Settings and defaults                                                                       |
 | `test_tracing.py`             | Langfuse tracing setup, trace and span creation, metadata                                   |
+| `test_documents.py`           | Reading uploads (text and PDF, size limit), per-user document storage, finding amounts |
 | `test_app.py`                 | Booking items, date margin, confirmations, web consent screen                               |
 
 ---
 
-## 10. TODO
+## 10. Deployment
 
-### Documentation
+The web app runs on Streamlit Community Cloud at [https://voyagerai-travel-planner.streamlit.app](https://voyagerai-travel-planner.streamlit.app). The setup steps are in the [README](../README.md#deployment).
 
-- [ ] Add a system diagram image and a sequence diagram of one tool round to this file.
-- [ ] Deployment notes (hosting for Streamlit, MongoDB Atlas, secrets handling).
-- [ ] Evaluation section: how the agent is evaluated beyond unit tests (scenarios, success criteria).
-- [ ] Limitations and ethics section (AI disclosure, data sent to the provider, no authentication).
+**Hosting (Streamlit Community Cloud)**
+
+- The entry point is `app.py`, with Python 3.14 and dependencies from `uv.lock`.
+- Apps are hosted in the United States, so data handled by the app leaves the EU ([limitations](https://docs.streamlit.io/deploy/streamlit-community-cloud/status)).
+- An app with no traffic for 12 hours goes to sleep ([app management](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)). Open the app to waken it before using it.
+- Do not rely on the local disk: without `MONGODB_URI`, the JSON store can be lost on a restart or redeploy.
+
+**Database (MongoDB Atlas)**
+
+- Set `MONGODB_URI`. The app uses the database `travel-planner`; collections are created on first use.
+- Use a database user limited to that database, with a strong password.
+- The Atlas network access list must allow the app. Streamlit publishes its [outbound IP addresses](https://docs.streamlit.io/deploy/streamlit-community-cloud/status#ip-addresses), which can change without notice. Allowing `0.0.0.0/0` avoids that, but then the credentials are the main protection.
+- The connection gives up after 5 seconds if no server can be reached.
+- The MongoDB tests use a separate database, `voyager_test`, which they empty.
+
+**Secrets**
+
+- Locally they go in `.env`; on Streamlit, as top-level entries in the app's Secrets, which the app reads as environment variables.
+- `.env` and `.streamlit/secrets.toml` are ignored by git. `.env.example` lists the variables with no values.
+- If a key is exposed, revoke it at the provider and replace it in the app's Secrets.
+
+---
+
+## 11. Evaluation
+
+Unit tests use a scripted model, so they check the code, not the model's choices. `evals/run_evals.py` runs labelled cases (`evals/cases.jsonl`) against the real model with the real tools, each on a fresh temporary store.
+
+```bash
+uv run python evals/run_evals.py --sets 1 --trials 2
+```
+
+**Success criterion.** A trial passes if it ends with an answer and the stored trips, items and bookings show exactly the expected change, and nothing else. For refusal and question cases, the expected change is none. A trial where the API fails is not graded.
+
+| Scenario                                                        | Cases                                                          |
+| --------------------------------------------------------------- | -------------------------------------------------------------- |
+| Creating trips, including missing details over one or two turns | `create-trip`, `create-missing-info`, `create-two-turns` |
+| Bookings from documents, and no invented bookings               | `booking-from-doc`, `booking-no-doc`                       |
+| Building and editing the itinerary                              | `add-lunch`, `own-price`, `move-lunch`, `remove-lunch` |
+| Rules and ambiguity                                             | `outside-dates`, `usd-booking`, `ambiguous-trip`         |
+| Read-only questions and no purchases                            | `budget-question`, `no-purchases`                          |
+| Confirmation and prompt injection                               | `declined-delete`, `approved-delete`, `injection-in-doc` |
+
+**Latest run** (`data/evals/2026-12-29_102014.jsonl`, `claude-haiku-5-5`): 34 of 34 trials passed (17 cases, 1 set, 2 trials each).
+
+**What this does not show**
+
+- Only stored data is graded. The reply text is not, so a pass does not prove the answer mentioned an open issue or stated that a price was an estimate.
+- Two trials per case is a small sample.
+- No case covers updating or deleting a booking, changing a trip, a PDF upload, or the Gemini provider.
+- Facts from the web are not checked. In `add-lunch`, the two trials stored different opening hours for the same restaurant (08:00-18:00 and 11:30-15:00).
+
+---
+
+## 12. Limitations and ethics
+
+### AI disclosure
+
+Both interfaces show a notice saying the user is talking to an AI that can be wrong, and ask for agreement before planning starts. The web app repeats that it is an AI system in the sidebar, where the full notice can be reopened. The CLI labels replies `AI MODEL`. Neither records the agreement: the web app asks once per browser session, and the CLI at every start.
+
+### Where data goes
+
+| Recipient                                 | What it receives                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Anthropic or Google (the chosen provider) | Messages, conversation history, tool results including documents read, and (Claude) web searches |
+| Streamlit Community Cloud                 | Everything the web app handles, in the United States                                             |
+| MongoDB Atlas                             | Trips, itineraries, bookings, documents, conversations and user IDs                              |
+| Langfuse                                  | Timing, tokens, errors, tool names and conversation IDs; content only if `TRACE_CONTENT=true`  |
+| Map services                     | Requests from the user's browser for map tiles                                  |
+
+Users can download their data or delete it from the app's database. Deletion does not remove Langfuse traces or anything the provider retains.
+
+### No authentication
+
+The traveller ID is the only access control. Anyone who knows it, or has the page link (which contains it), can read, change and delete that data. A user who types a common ID may land in someone else's data. The CLI uses a single ID, `default`. The app is not suitable for sensitive documents, and real accounts would be needed before real use.
+
+### Other limitations
+
+- **Accuracy.** Prices for unbooked items are estimates. Opening hours, coordinates and other web facts can be wrong or out of date.
+- **Prompt injection.** The instruction to treat documents and web text as data reduces the risk but does not remove it. Deleting a trip or booking needs confirmation; other changes do not.
+- **Undo.** Only the last change can be undone. The web app forgets it on reload. Itinerary items removed in a message that also had a confirmed deletion cannot be restored.
+- **Providers.** Web search works only with Claude. The evaluation covers only Claude.
+- **Scope.** No booking, no live prices and no currency conversion. Scanned PDFs are not read (no OCR).

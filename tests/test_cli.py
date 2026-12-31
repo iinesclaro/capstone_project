@@ -12,7 +12,7 @@ def run_cli(monkeypatch, ctx, model, typed):
     monkeypatch.setattr(config, "API_KEY", "not-used")
     monkeypatch.setattr(llm, "make_model", lambda declarations: model)
     monkeypatch.setattr(cli, "make_context", lambda user_id: ctx)  # the test's user and data
-    monkeypatch.setattr(sys, "stdin", io.StringIO(typed))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("y\n" + typed))
     return cli.main([])
 
 
