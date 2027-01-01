@@ -13,6 +13,7 @@ from capstone_project.context import make_context, plan_view
 from capstone_project.conversations import Conversations
 from capstone_project.storage import make_docstore
 from capstone_project.verify import CATEGORIES
+from capstone_project.auth_ui import render_auth_gate
 
 st.set_page_config(page_title="Voyager AI", page_icon="🧭", layout="wide")
 st.markdown(ui.CSS, unsafe_allow_html=True)
@@ -59,13 +60,7 @@ def question_key(prefix, question):
     return f"{prefix}_{hashlib.sha256(question.encode()).hexdigest()[:12]}"
 
 
-with st.sidebar:
-    st.caption("🤖 AI system. It plans; it does not book.")
-    guest = st.session_state.setdefault("guest", f"guest-{uuid.uuid4().hex[:12]}")
-    st.session_state.setdefault("user", st.query_params.get("u") or guest)
-    user = st.text_input("Traveller ID", key = "user",
-                         help="Keep it private: it opens your trips.").strip() or guest
-    st.query_params["u"] = user
+user = render_auth_gate(get_store())
 
 if st.session_state.get("chat", {}).get("user") != user:
     st.session_state.pop("trip_id", None)
