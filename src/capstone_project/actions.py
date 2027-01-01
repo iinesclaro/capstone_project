@@ -33,6 +33,7 @@ def restore(store, user_id, before):
 
 def export(store, user_id):
     data = {c: _rows(store, user_id, c) for c in ALL}
+    data["users"] = [{k: v for k, v in r.items() if k != "password_hash"} for r in data["users"]]
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 

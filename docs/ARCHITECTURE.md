@@ -1,4 +1,3 @@
-
 # Voyager AI: Architecture
 
 Voyager AI is an AI trip-planning assistant. A traveller chats with an agent that creates trips, builds and changes itineraries, records bookings they have already made, and tracks their budget. The agent **never books or buys anything**.
@@ -14,11 +13,12 @@ flowchart TB
     user([Traveller])
     subgraph ui["Interfaces"]
         cli["cli.py (terminal)"]
-        web["app.py + ui.py (Streamlit)"]
+        web["app.py + ui.py + auth_ui.py (Streamlit)"]
     end
     subgraph logic["Application logic"]
         agent["agent.py: agent loop<br/>prompts.py"]
         actions["actions.py: undo, export, erase"]
+        auth["auth.py: accounts, password hashing"]
     end
     subgraph ai["AI access"]
         llm["llm.py: Claude / Gemini"]
@@ -37,6 +37,8 @@ flowchart TB
     user --> cli & web
     cli & web --> agent
     cli & web --> actions
+    web --> auth
+    auth --> repo
     agent --> llm --> provider
     agent --> tools
     tools --> verify
@@ -48,8 +50,8 @@ flowchart TB
 
 | Layer         | Module                                                                                 | Responsibility                                                                                                                                                                                             |
 | ------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Interfaces    | `cli.py`, `app.py`                                                                 | Read user input, show output, answer confirmation questions. No business logic.                                                                                                                            |
-| Service       | `agent.py`, `prompts.py`                                                          | Sends a message, runs the tools the model asks for, sends the results back, repeats until an answer or the round cap. `prompts.py` contains the system instruction and the message wrapper.             |
+| Interfaces    | `cli.py`, `app.py`, `ui.py`, `auth_ui.py`                                        | Read user input, show output, answer confirmation questions. No business logic.                                                                                                                            |
+| Service       | `agent.py`, `prompts.py`, `actions.py`, `auth.py`                                | Runs the agent loop (`prompts.py` holds the system instruction and message wrapper), the web buttons' actions (undo, export, erase) and accounts.                                                      |
 | AI access     | `llm.py`                                                                             | The only module that imports a provider SDK. One adapter per provider behind a `Model` protocol.                                                                                                         |
 | Tools         | `tools.py`, `schemas.py`                                                           | What the model may call. Arguments are validated with pydantic before anything runs.                                                                                                                       |
 | Data          | `storage.py`, `documents.py`, `conversations.py`, `context.py`, `verify.py` | Entities, uploaded documents, conversation persistence, per-user context. `verify.py`contains the rules: hard rules (a change is refused) and soft checks (saved, reported) plus the budget arithmetic. |
@@ -186,6 +188,11 @@ erDiagram
     BOOKING |o--o{ ITEM : "linked to (optional)"
     USER ||--o{ DOCUMENT : uploads
     USER ||--o{ CONVERSATION : has
+    USER {
+        string user_id
+        string email "accounts only"
+        string password_hash "accounts only"
+    }
 ```
 
 Design decisions, enforced in code:
@@ -194,6 +201,7 @@ Design decisions, enforced in code:
 - An item can exist **without a booking** (`booking_id` is optional); this is how estimated costs work.
 - Deleting a trip cascades to its itinerary, items and bookings. Deleting a booking keeps the items that pointed at it, with `booking_id = None`.
 - **IDs are never reused** (a counter outlives the rows), so an id the model saw earlier can never hit a newer row.
+- **Accounts** live in the `users` collection. With MongoDB, a unique index on `email` prevents two accounts with one address; the JSON store relies on the check made before writing.
 - **User isolation.** `Repo` is made for one user, every document carries `user_id`, every query filters on it, and `get` by id checks ownership.
 
 Persistence sits behind the `DocStore` protocol (`insert`, `get`, `find`, `update`, `delete`), with two implementations: `JsonDocStore` (one JSON file, the default) and `MongoDocStore` (used when `MONGODB_URI` is set; database `travel-planner`, counters in their own collection). Tools and interfaces never know which one is in use.
@@ -222,11 +230,22 @@ Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/undo`and`/qui
 
 ### Web app (`app.py`, Streamlit)
 
+The privacy notice comes first, then the login gate (`auth_ui.py`). No chat, context or conversation is created until a user is authenticated; see [Authentication](#9-authentication).
+
 Chat on the left; trip, itinerary, bookings and budget tabs on the right, all computed in code. A page cannot block on `input()`, so a confirmation question is stored and rendered as Yes/No buttons; the click runs the tool again with the user's answer and the model is not involved.
 
 ---
 
-## 9. Testing
+## 9. Authentication
+
+Only the web app has accounts. `auth_ui.py` draws the log in and sign-up forms; `auth.py` holds the logic, imports no Streamlit and works on any `DocStore`.
+
+- **Passwords** (8 to 128 characters) are hashed with scrypt (`n=2^14`, `r=8`, `p=1`, a random 16-byte salt) and compared in constant time. The plain password is never stored. scrypt is in Python's standard library, so no dependency was added.
+- **Emails** are trimmed and case-folded. A wrong password and an unknown email give the same login error. Sign-up does say when an email is already registered.
+- **Identity** is the account's `user_id`, kept in Streamlit's server-side session state. The old `?u=` query parameter is not trusted. Reloading the page ends the session.
+- **Migration.** At sign-up, an existing Traveller ID without a password can be attached to the new account, keeping its trips. Knowing the ID is the only proof of ownership.
+
+## 10. Testing
 
 No test reaches the network: the model is scripted (`conftest.ScriptedModel`), traces go to an in-memory exporter, and storage uses a temp-dir JSON file.
 
@@ -245,10 +264,11 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 | `test_tracing.py`             | Langfuse tracing setup, trace and span creation, metadata                                   |
 | `test_documents.py`           | Reading uploads (text and PDF, size limit), per-user document storage, finding amounts |
 | `test_app.py`                 | Booking items, date margin, confirmations, web consent screen                               |
+| `test_auth.py`                | Password hashing and length, sign-up, login, claiming an old ID, duplicate email            |
 
 ---
 
-## 10. Deployment
+## 11. Deployment
 
 The web app runs on Streamlit Community Cloud at [https://voyagerai-travel-planner.streamlit.app](https://voyagerai-travel-planner.streamlit.app). The setup steps are in the [README](../README.md#deployment).
 
@@ -275,7 +295,7 @@ The web app runs on Streamlit Community Cloud at [https://voyagerai-travel-plann
 
 ---
 
-## 11. Evaluation
+## 12. Evaluation
 
 Unit tests use a scripted model, so they check the code, not the model's choices. `evals/run_evals.py` runs labelled cases (`evals/cases.jsonl`) against the real model with the real tools, each on a fresh temporary store.
 
@@ -305,7 +325,7 @@ uv run python evals/run_evals.py --sets 1 --trials 2
 
 ---
 
-## 12. Limitations and ethics
+## 13. Limitations and ethics
 
 ### AI disclosure
 
@@ -316,16 +336,22 @@ Both interfaces show a notice saying the user is talking to an AI that can be wr
 | Recipient                                 | What it receives                                                                                 |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Anthropic or Google (the chosen provider) | Messages, conversation history, tool results including documents read, and (Claude) web searches |
-| Streamlit Community Cloud                 | Everything the web app handles, in the United States                                             |
-| MongoDB Atlas                             | Trips, itineraries, bookings, documents, conversations and user IDs                              |
+| Streamlit Community Cloud | Everything the web app handles, including passwords as they are typed, in the United States |
+| MongoDB Atlas                             | Emails, password hashes, trips, itineraries, bookings, documents, conversations and user IDs    |
 | Langfuse                                  | Timing, tokens, errors, tool names and conversation IDs; content only if `TRACE_CONTENT=true`  |
 | Map services                     | Requests from the user's browser for map tiles                                  |
 
 Users can download their data or delete it from the app's database. Deletion does not remove Langfuse traces or anything the provider retains.
 
-### No authentication
+### Access control
 
-The traveller ID is the only access control. Anyone who knows it, or has the page link (which contains it), can read, change and delete that data. A user who types a common ID may land in someone else's data. The CLI uses a single ID, `default`. The app is not suitable for sensitive documents, and real accounts would be needed before real use.
+The web app requires an account, and every query filters on the account's `user_id`. The protection is basic:
+
+- no password reset, email verification, multi-factor login or limit on login attempts;
+- an old Traveller ID without an account can be claimed by anyone who knows it. In a shared database this includes `default`, the ID the CLI uses;
+- the CLI has no login, so anyone with access to the machine and its settings can use that data.
+
+The app is still not suitable for sensitive documents.
 
 ### Other limitations
 

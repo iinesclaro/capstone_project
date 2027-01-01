@@ -12,6 +12,7 @@ Voyager AI **plans, it does not book**: no purchases, no commissions, no live pr
 
 ## Features
 
+- Email and password accounts on the web app, so each traveller sees only their own data.
 - Conversational trip planning, with one itinerary per trip.
 - Bookings you already made; prices taken from documents are checked against the document text.
 - Budget tracking: committed costs against estimated ranges, by category.
@@ -44,12 +45,23 @@ uv run capstone-project       # or the terminal version
 uv run pytest                 # tests (no API key needed)
 ```
 
-**Try it:** click "Agree and start planning", then send:
+**Try it:** click "Agree and start planning", create an account (any valid email address and a password of 8 to 128 characters), then send:
 
 1. `Plan a trip to Lisbon from 2027-03-10 to 2027-03-13 for 2 people, budget 600 EUR.`
 2. Upload a `.txt` file containing `Hotel Alfama. Check-in 2027-03-10, check-out 2027-03-13. Total paid: 389.00 EUR.`
 3. `Add my hotel booking from the document.`
 4. `Add lunch on 11 March at 12:30 somewhere in Alfama.`
+
+## Accounts
+
+The web app asks you to log in or create an account after you accept the privacy notice.
+
+- Passwords are stored only as salted scrypt hashes.
+- A login lasts for the browser session: reloading the page or clicking **Log out** ends it.
+- If you used the app before accounts existed, enter your old Traveller ID when you sign up to keep your trips.
+- There is no password reset or email verification.
+
+The terminal version has no login and always uses the traveller ID `default`.
 
 ## Troubleshooting
 
@@ -160,6 +172,8 @@ src/capstone_project/
   conversations.py       Resumable conversations
   context.py             Per-user context and plan view
   actions.py             Undo, confirmations, export and erasure
+  auth.py                Accounts and password hashing
+  auth_ui.py             Login and sign-up screen
   ui.py                  Display helpers
   tracing.py             Langfuse tracing
   prompts.py, config.py  Prompts and settings
@@ -209,7 +223,9 @@ The two traces are separate runs that called different tools, so their durations
 
 - No bookings or live prices. Restaurant and activity prices are estimates.
 - No currency conversion.
-- No authentication: anyone with your traveller ID or page link can see your data.
+- Accounts are basic: no password reset, email verification or limit on login attempts.
+- A Traveller ID that is not yet linked to an account can be claimed by anyone who knows it.
+- The terminal version has no authentication.
 - Messages and documents the agent reads are sent to the AI provider.
 
 ## Team
@@ -217,7 +233,7 @@ The two traces are separate runs that called different tools, so their durations
 | Member                   | Email                   | Role                        | Key contributions                                                                                                                                                                         | Owned modules                                                                                                                                                                                                                                                                                                             |
 | ------------------------ | ----------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Beatriz Alves (20241747) | 20241747@novaims.unl.pt | Product & Front-end Lead    | User experience, Streamlit interface, prompt design, tool definition and documentation, document retrieval logic, repository and environment setup (uv), automated testing and deployment | `app.py`, `ui.py`, `actions.py`, `prompts.py`, `tools.py`, `context.py`, `conftest.py`, `test_tools.py`, `test_app.py`, `TOOLS.md`, `pyproject.toml`, `uv.lock`                                                                                                                                   |
-| Inês Claro (20241760)   | 20241760@novaims.unl.pt | AI & Core Architecture Lead | Agent orchestration, Claude API and function-calling flow, state and storage persistence (including MongoDB), schemas, configuration, CLI entry points                                    | `cli.py`, `agent.py`, `schemas.py`, `storage.py`, `conversations.py`, `config.py`, `__init__.py`, `.env.example`, `test_agent.py`, `test_currency_validation.py`, `test_config.py`,`test_storage.py`, `test_storage_mongo.py`, `test_conversations.py`, `test_cli.py`, `ARCHITECTURE.md` |
+| Inês Claro (20241760)   | 20241760@novaims.unl.pt | AI & Core Architecture Lead | Agent orchestration, Claude API and function-calling flow, state and storage persistence (including MongoDB), schemas, configuration, CLI entry points, email and password authentication | `cli.py`, `agent.py`, `schemas.py`, `storage.py`, `conversations.py`, `config.py`, `__init__.py`, `.env.example`, `test_agent.py`, `test_currency_validation.py`, `test_config.py`,`test_storage.py`, `test_storage_mongo.py`, `test_conversations.py`, `test_cli.py`, `ARCHITECTURE.md`, `auth.py`, `auth_ui.py`, `test_auth.py` |
 | Marta Silva (20241822)   | 20241822@novaims.unl.pt | Data, LLM & Validation Lead | LLM client wrapper, PDF and document ingestion, output validation checks, Langfuse observability and tracing, evaluation test documents                                                   | `llm.py`, `verify.py`, `documents.py`, `tracing.py`, `evals/`, `test_llm.py`, `test_tracing.py`, `test_verify.py`, `test_documents.py`                                                                                                                                                                  |
 
 ## Licence

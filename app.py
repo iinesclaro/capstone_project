@@ -28,7 +28,7 @@ PRIVACY = f"""
 **You are talking to an AI system, not a person.** It can be wrong: check prices, times and
 opening hours before you rely on them. It plans and does not book.
 
-- **Stored:** your ID, trips, itineraries, bookings, documents and conversations, until you delete them.
+- **Stored:** your ID, trips, itineraries, bookings, documents and conversations, until you delete them. Your email and password hash.
 - **Used for:** planning your trips, with your agreement.
 - **Sent to:** {PROVIDER_NAME} (messages and the documents it reads, plus web searches it makes),
   the app's host and database, and Langfuse for monitoring. These may process data outside the EU.
@@ -37,7 +37,7 @@ opening hours before you rely on them. It plans and does not book.
   {"**also recorded**" if config.TRACE_CONTENT else "not recorded"}. Traces are kept {KEPT}.
 - **Your rights:** download or delete your data in the sidebar. Contact: {config.CONTACT}.
   You can complain to the CNPD, Portugal's data protection authority.
-- There is no password. Anyone with your ID or page link can see your data. Do not upload
+- You log in with an email and password; only a hash of the password is stored. Do not upload
   passports, health or payment details.
 """
 
@@ -116,6 +116,8 @@ def erase():
     st.session_state.pop("chat", None)
     st.session_state.user = f"guest-{uuid.uuid4().hex[:12]}"
     st.session_state.sure = False
+    st.session_state.pop("authenticated_user_id", None)
+    st.session_state.pop("authenticated_email", None)
 
 
 with st.sidebar:
