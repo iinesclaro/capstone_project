@@ -13,6 +13,7 @@ Issue = dict[str, Any]
 CATEGORIES = ("flights", "accommodation", "food", "transportation", "activities", "other")
 
 ITEM_CATEGORY = {
+    "accommodation": "accommodation",
     "restaurant": "food",
     "transport": "transportation",
     "activity": "activities",

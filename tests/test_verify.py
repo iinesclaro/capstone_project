@@ -243,3 +243,20 @@ def test_verify_detects_over_budget(trip, item):
         issue["code"] == "over_budget"
         for issue in issues
     )
+
+def test_accommodation_item_is_counted_under_accommodation():
+    trip = {"travellers": 2, "budget": 2000}
+    items = [{
+        "id": "1",
+        "title": "Hotel check-in",
+        "kind": "accommodation",
+        "cost_source": "estimated",
+        "cost_low": 500,
+        "cost_high": 700,
+        "per_person": False,
+    }]
+
+    result = budget_summary(trip, items, [])
+
+    assert result["by_category"]["accommodation"]["estimated"] == 600
+    assert result["by_category"]["other"]["estimated"] == 0
