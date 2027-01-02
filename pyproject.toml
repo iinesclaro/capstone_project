@@ -30,6 +30,9 @@ capstone-project = "capstone_project.cli:main"
 requires = ["uv_build==0.12.13"]
 build-backend = "uv_build"
 
+[tool.uv]
+package = true
+
 [tool.uv.build-backend]
 module-root = "src"
 
