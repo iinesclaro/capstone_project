@@ -31,6 +31,7 @@ class Turn:
     outcome: how the execution ended.
     rounds: number of tool execution rounds.
     trace_id: ID used to find the execution in the tracing platform.
+    
     """
 
     log: list[str] = field(default_factory = list) # the default_factory parameter makes sure each Turn gets its own list
@@ -65,6 +66,7 @@ def ask(
     on_log (optional): callback to notify another component of tool execution.
     conversation_id (optional): identifies the conversation for tracing purposes.
     instruction (optional): custom system instruction.
+    
     """
     turn = turn if turn is not None else Turn() # creates a Turn if one does not already exists
     with tracing.agent_turn(message, conversation_id) as span:
@@ -98,6 +100,7 @@ def _loop(
     turn: existing Turn object to collect execution information.
     on_log: callback to notify another component of tool execution.
     instruction: custom system instruction.
+    
     """
     
     if instruction is None:

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Call:
+    """ Represents a tool call requested by the language model. """
     id: str
     name: str
     arguments: dict[str, Any]
@@ -28,6 +29,7 @@ class Call:
 
 @dataclass(frozen=True)
 class Reply:
+    """ Represents a language model response, including text, tool calls, and status. """
     id: str
     calls: list[Call] = field(default_factory=list)
     text: str = ""
@@ -36,21 +38,25 @@ class Reply:
 
 @dataclass(frozen=True)
 class ToolResult:
+    """ Associates a tool call with the result returned by its execution. """
     call: Call
     result: dict[str, Any]
 
 
 class Model(Protocol):
+    """ Defines the interface that language model providers must implement. """
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply: ...
+    """ Sends a user message to the model and returns its response. """
     def send_results(
         self, results: Sequence[ToolResult], previous_id: str, instruction: str
     ) -> Reply: ...
+    """ Sends tool execution results to the model and returns its next response. """
 
 
 def _log_request(
     previous_id: str | None, instruction: str, tools: int, sent: str | Sequence[ToolResult]
 ) -> None:
-    """One line for --trace: the text sent, or which calls the results answer."""
+    """ One line for --trace: the text sent, or which calls the results answer. """
     if isinstance(sent, str):
         what = repr(sent[:80])
     else:
@@ -65,6 +71,7 @@ def _log_request(
 
 
 def _log_reply(reply: Reply) -> None:
+    """ Logs the model response, including its status, tool calls, and text. """
     logger.debug(
         "reply    id=%s status=%s calls=%s text=%r",
         reply.id[-8:],
@@ -75,20 +82,23 @@ def _log_reply(reply: Reply) -> None:
 
 
 class GeminiModel:
-    """The Interactions API. The conversation is kept on the server, by id."""
+    """ The Interactions API. The conversation is kept on the server, by id. """
 
     def __init__(self, client: genai.Client, model: str, declarations: list[dict[str, Any]]):
+        """ Initializes the Gemini client, model name, and available tool declarations. """
         self.client = client
         self.model = model
         self.declarations = declarations
 
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply:
+        """ Sends a text message to Gemini and returns the parsed response. """
         _log_request(previous_id, instruction, len(self.declarations), text)
         return self._create(text, previous_id, instruction)
 
     def send_results(
         self, results: Sequence[ToolResult], previous_id: str, instruction: str
     ) -> Reply:
+        """ Sends tool execution results to Gemini and returns its next response. """
         _log_request(previous_id, instruction, len(self.declarations), results)
         items = [
             {
@@ -102,6 +112,7 @@ class GeminiModel:
         return self._create(items, previous_id, instruction)
 
     def _create(self, input: Any, previous_id: str | None, instruction: str) -> Reply:
+        """ Creates a Gemini interaction and converts its output into a Reply. """
         with tracing.model_call("interactions.create", self.model, input) as generation:
             interaction = self.client.interactions.create(  # the settings go with every request
                 model=self.model,
@@ -147,11 +158,12 @@ Saved = tuple[str, list[MessageParam], list[str]]
 
 
 class ClaudeModel:
-    """The Messages API keeps nothing, so this class keeps what Gemini's server keeps: each
+    """ The Messages API keeps nothing, so this class keeps what Gemini's server keeps: each
     reply's conversation, by the reply's id. Every request sends all of it. Only the latest
-    MAX_SAVED replies are kept: the loop and the interfaces only ever continue from a recent one."""
+    MAX_SAVED replies are kept: the loop and the interfaces only ever continue from a recent one. """
 
     def __init__(self, client: anthropic.Anthropic, model: str, declarations: list[dict[str, Any]]):
+        """ Initializes Claude with the available tools and optional web search. """
         self.client = client
         self.model = model
         self.tools: list[ToolUnionParam] = [
@@ -163,13 +175,13 @@ class ClaudeModel:
         self.saved: OrderedDict[str, Saved] = OrderedDict()  # oldest first
 
     def _remember(self, reply_id: str, saved: Saved) -> None:
-        """Keeps a reply's conversation, and forgets the oldest ones beyond MAX_SAVED."""
+        """ Keeps a reply's conversation, and forgets the oldest ones beyond MAX_SAVED. """
         self.saved[reply_id] = saved
         while len(self.saved) > MAX_SAVED:
             self.saved.popitem(last=False)
 
     def export(self, reply_id: str) -> dict[str, Any] | None:
-        """The conversation a reply id names, as plain JSON-safe data (None if it is not kept)."""
+        """ The conversation a reply id names, as plain JSON-safe data (None if it is not kept). """
         saved = self.saved.get(reply_id)
         if saved is None:
             return None
@@ -181,10 +193,11 @@ class ClaudeModel:
         }
 
     def restore(self, reply_id: str, state: dict[str, Any]) -> None:
-        """The reverse of export(): after this, reply_id can be continued as if it had just been made."""
+        """ The reverse of export(): after this, reply_id can be continued as if it had just been made. """
         self._remember(reply_id, (state["system"], state["messages"], list(state["waiting"])))
 
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply:
+        """ Sends a text message to Claude and returns its response. """
         _log_request(previous_id, instruction, len(self.tools), text)
         waiting = self.saved[previous_id][2] if previous_id else []
         # A call left without a result (the round cap, a cut reply) is a 400: answer it first.
@@ -195,6 +208,7 @@ class ClaudeModel:
     def send_results(
         self, results: Sequence[ToolResult], previous_id: str, instruction: str
     ) -> Reply:
+        """ Sends tool execution results to Claude and returns its next response. """
         _log_request(previous_id, instruction, len(self.tools), results)
         blocks: list[ContentBlockParam] = [_result_block(r.call.id, r.result) for r in results]
         return self._create(blocks, previous_id, instruction)
@@ -202,6 +216,7 @@ class ClaudeModel:
     def _create(
         self, blocks: list[ContentBlockParam], previous_id: str | None, instruction: str
     ) -> Reply:
+        """ Creates a Claude message, handles tool calls and pauses, and returns its response. """
         system, history, _ = self.saved[previous_id] if previous_id else (instruction, [], [])
         messages: list[MessageParam] = [*history, {"role": "user", "content": blocks}]
         with tracing.model_call("messages.create", self.model, blocks) as generation:
@@ -245,8 +260,8 @@ class ClaudeModel:
         return reply
 
 def _trace_server_tools(blocks: list[Any]) -> None:
-    """A span for each tool Anthropic ran inside the request (web search). These never go
-    through run_tool. The API gives no timing for them, so the span's duration means nothing."""
+    """ A span for each tool Anthropic ran inside the request (web search). These never go
+    through run_tool. The API gives no timing for them, so the span's duration means nothing. """
     results = {b.tool_use_id: b for b in blocks if b.type == "web_search_tool_result"}
     for block in blocks:
         if block.type != "server_tool_use":
@@ -262,21 +277,22 @@ def _trace_server_tools(blocks: list[Any]) -> None:
                 tracing.tool_failed(result.content.error_code)
 
 def _plain(block: Any) -> Any:
-    """json.dumps(default=): the SDK's response blocks as the dicts the API accepts back. Fields
-    that are None are left out: they are optional, and the API may refuse a null."""
+    """ json.dumps(default=): the SDK's response blocks as the dicts the API accepts back. Fields
+    that are None are left out: they are optional, and the API may refuse a null. """
     if hasattr(block, "model_dump"):
         return block.model_dump(mode="json", exclude_none=True)
     raise TypeError(f"Cannot save a {type(block).__name__}")
 
 
 def _result_block(call_id: str, value: dict[str, Any]) -> ContentBlockParam:
+    """ Converts a tool result into the format expected by the Claude API. """
     content = json.dumps(value, ensure_ascii=False)
     is_error = "error" in value
     return {"type": "tool_result", "tool_use_id": call_id, "content": content, "is_error": is_error}
 
 
 def make_model(declarations: list[dict[str, Any]]) -> Model:
-    """The adapter of config.PROVIDER. The loop, the tools and the interfaces never know which."""
+    """ The adapter of config.PROVIDER. The loop, the tools and the interfaces never know which. """
     if config.PROVIDER == "anthropic":
         # False: _create records each request, as Gemini's; the SDK's own span would be a second.
         client = anthropic.Anthropic(api_key=config.API_KEY, open_telemetry=False)
@@ -285,15 +301,15 @@ def make_model(declarations: list[dict[str, Any]]) -> Model:
 
 
 def export_state(model: Model, reply_id: str | None) -> dict[str, Any] | None:
-    """What must be saved to continue from reply_id in a new process. Gemini's server keeps the
-    conversation, so only Claude has any."""
+    """ What must be saved to continue from reply_id in a new process. Gemini's server keeps the
+    conversation, so only Claude has any. """
     if reply_id is not None and isinstance(model, ClaudeModel):
         return model.export(reply_id)
     return None
 
 
 def restore_state(model: Model, reply_id: str | None, state: dict[str, Any] | None) -> bool:
-    """Make reply_id continuable in this process. False: it cannot be (Claude, with no state)."""
+    """ Makes reply_id continuable in this process. False: it cannot be (Claude, with no state). """
     if reply_id is None or not isinstance(model, ClaudeModel):
         return True
     if not state:

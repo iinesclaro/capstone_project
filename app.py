@@ -1,4 +1,4 @@
-"""The web page: the same agent as the terminal. Run: uv run streamlit run app.py"""
+""" The web page: the same agent as the terminal. Run: uv run streamlit run app.py """
 
 import hashlib
 from html import escape
@@ -53,10 +53,12 @@ tracing.setup()
 
 @st.cache_resource
 def get_store():
+    """ Creates and returns the configured document store. """
     return make_docstore()
 
 
 def question_key(prefix, question):
+    """ Generates a stable Streamlit widget key from a prefix and question. """
     return f"{prefix}_{hashlib.sha256(question.encode()).hexdigest()[:12]}"
 
 
@@ -77,6 +79,7 @@ ctx = chat["ctx"]
 
 
 def persist():
+    """ Saves the current conversation and display a warning if saving fails. """
     try:
         chat["conversations"].save(chat["model"], chat["id"], chat["previous_id"],
                                    chat["messages"], chat["answers"])
@@ -85,6 +88,7 @@ def persist():
 
 
 def note(line):
+    """ Appends an assistant message to the conversation and persist it. """
     chat["messages"].append({"role": "assistant", "content": line, "tools": []})
     chat["answers"].append(line)
     persist()
@@ -92,7 +96,9 @@ def note(line):
 
 calls = []  # this run's tool calls: (arguments, result)
 def run_tool(name, arguments):
+    """ Executes an agent tool, collects its result, and registers pending confirmations. """
     def confirm(question):  # a page cannot wait for a click: keep the question
+        """ Stores a pending tool confirmation for the user to answer in the interface. """
         chat["questions"][question] = (name, arguments)
 
     result = tools.run_tool(name, arguments, ctx, confirm)
@@ -101,6 +107,7 @@ def run_tool(name, arguments):
 
 
 def answer(question, yes):
+    """ Processes the user's confirmation and records the resulting tool action. """
     if (call := chat["questions"].pop(question, None)) is None:
         return
     if yes:
@@ -109,12 +116,14 @@ def answer(question, yes):
 
 
 def undo():
+    """ Restores the user's data to the previous snapshot and clear the undo state. """
     actions.restore(get_store(), user, chat["undo"])
     chat["undo"] = None
     note(actions.UNDONE)
 
 
 def erase():
+    """ Deletes the current user's stored data and clears their authentication session. """
     actions.erase(get_store(), user)
     st.session_state.pop("chat", None)
     st.session_state.sure = False

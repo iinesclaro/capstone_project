@@ -1,7 +1,7 @@
-"""Email/password authentication for Voyager AI.
+"""
+Email/password authentication for Voyager AI.
 
-Uses the existing users collection and DocStore interface. Passwords are stored
-as salted scrypt hashes; plaintext passwords are never persisted.
+Uses the existing users collection and DocStore interface. Passwords are stored as salted scrypt hashes; plaintext passwords are never persisted.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ _HASH_BYTES = 64
 
 
 def normalise_email(email: str) -> str:
-    """Validate and canonicalise an email address."""
+    """ Validates and and converts it to a standard format. """
     value = email.strip().casefold()
     if len(value) > 254 or not _EMAIL.fullmatch(value):
         raise ValueError("Enter a valid email address.")
@@ -29,6 +29,7 @@ def normalise_email(email: str) -> str:
 
 
 def validate_password(password: str) -> None:
+    """ Checks that a password meets the minimum and maximum length requirements. """
     if len(password) < 8:
         raise ValueError("Your password must contain at least 8 characters.")
     if len(password) > 128:
@@ -36,16 +37,16 @@ def validate_password(password: str) -> None:
 
 
 def hash_password(password: str) -> str:
-    """Create a salted scrypt hash. The original password is never persisted."""
+    """ Creates a salted scrypt hash. The original password is never persisted. """
     validate_password(password)
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(
         password.encode("utf-8"),
-        salt=salt,
-        n=_SCRYPT_N,
-        r=_SCRYPT_R,
-        p=_SCRYPT_P,
-        dklen=_HASH_BYTES,
+        salt = salt,
+        n = _SCRYPT_N,
+        r = _SCRYPT_R,
+        p = _SCRYPT_P,
+        dklen = _HASH_BYTES,
     )
     parts = (
         str(_SCRYPT_N),
@@ -58,7 +59,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, encoded_hash: str) -> bool:
-    """Verify a password using a constant-time digest comparison."""
+    """ Verifies a password using a constant-time digest comparison. """
     try:
         scheme, n, r, p, salt_text, digest_text = encoded_hash.split("$", 5)
         if scheme != "scrypt":
@@ -67,11 +68,11 @@ def verify_password(password: str, encoded_hash: str) -> bool:
         expected = base64.urlsafe_b64decode(digest_text.encode("ascii"))
         actual = hashlib.scrypt(
             password.encode("utf-8"),
-            salt=salt,
-            n=int(n),
-            r=int(r),
-            p=int(p),
-            dklen=len(expected),
+            salt = salt,
+            n = int(n),
+            r = int(r),
+            p = int(p),
+            dklen = len(expected),
         )
         return hmac.compare_digest(actual, expected)
     except (AttributeError, TypeError, ValueError, UnicodeError):
@@ -79,7 +80,7 @@ def verify_password(password: str, encoded_hash: str) -> bool:
 
 
 def ensure_email_index(store: Any) -> None:
-    """Create a unique email index in MongoDB; JSON test storage needs no index."""
+    """ Creates a unique email index in MongoDB; JSON test storage needs no index. """
     db = getattr(store, "db", None)
     if db is not None:
         db["users"].create_index(
@@ -89,12 +90,8 @@ def ensure_email_index(store: Any) -> None:
             name="unique_account_email",
         )
 
-def register_account(
-    store: Any,
-    email: str,
-    password: str
-) -> str:
-    """Create a new account with a unique Traveller ID."""
+def register_account(store: Any, email: str, password: str) -> str:
+    """ Creates a new account with a unique Traveller ID. """
     email = normalise_email(email)
     validate_password(password)
     ensure_email_index(store)
@@ -124,7 +121,7 @@ def register_account(
     return user_id
 
 def authenticate(store: Any, email: str, password: str) -> tuple[str, str]:
-    """Return (user_id, canonical_email) after validating credentials."""
+    """ Returns (user_id, canonical_email) after validating credentials. """
     email = normalise_email(email)
     ensure_email_index(store)
     matches = store.find("users", {"email": email})
@@ -139,6 +136,6 @@ def authenticate(store: Any, email: str, password: str) -> tuple[str, str]:
 
 
 def is_account_user(store: Any, user_id: str) -> bool:
-    """Whether this user ID has been linked to an email/password account."""
+    """ Whether this user ID has been linked to an email/password account. """
     matches = store.find("users", {"user_id": user_id})
     return bool(matches and matches[0].get("password_hash"))

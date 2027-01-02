@@ -18,6 +18,7 @@ h1,h2,h3,.hero b{font-family:Georgia,serif}
 
 
 def hero(trip):
+    """ Generates the trip overview HTML, including its dates and current status. """
     start, end = date.fromisoformat(trip["start_date"]), date.fromisoformat(trip["end_date"])
     wait = (start - date.today()).days
     when = (f"{wait} days to go" if wait > 1 else "Tomorrow" if wait == 1
@@ -27,6 +28,7 @@ def hero(trip):
 
 
 def stop(item):
+    """ Generates the HTML representation of an itinerary stop. """
     where = f"<br><small>{escape(item['location'])}</small>" if item.get("location") else ""
     until = f"<br><small>until {escape(item['end'])}</small>" if item.get("end") else ""
     return (f'<div class="stop"><div class="time">{escape(item.get("start") or "Time unknown")}</div>'
@@ -35,6 +37,7 @@ def stop(item):
 
 
 def ticket(booking, currency):
+    """ Generates the HTML representation of a booking and its cost. """
     until = f" to {booking['end_date']}" if booking.get("end_date") else ""
     extra = " · ".join(escape(str(booking[k])) for k in ("reference", "source_doc") if booking.get(k))
     return (f'<div class="card ticket">{ICONS.get(booking["type"], "📍")} '

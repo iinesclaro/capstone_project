@@ -1,4 +1,4 @@
-"""What the web page does besides chatting: undo, delete-button answers, data export and erasure."""
+""" What the web page does besides chatting: undo, delete-button answers, data export and erasure. """
 
 import json
 
@@ -10,15 +10,17 @@ UNDONE = "I undid the last change to the plan."  # told to the model with the ne
 
 
 def _rows(store, user_id, coll):
+    """ Retrieves all documents in a collection belonging to a specific user. """
     return store.find(coll, {"user_id": user_id})
 
 
 def snapshot(store, user_id):
+    """ Creates a snapshot of the user's planning data for undo operations. """
     return {c: [dict(r) for r in _rows(store, user_id, c)] for c in PLAN}
 
 
 def restore(store, user_id, before):
-    """Put the plan back as it was: additions removed, changes and removals reverted."""
+    """ Puts the plan back as it was: additions removed, changes and removals reverted. """
     for coll in PLAN:
         now = {r["id"]: r for r in _rows(store, user_id, coll)}
         old = {r["id"]: r for r in before[coll]}
@@ -32,24 +34,26 @@ def restore(store, user_id, before):
 
 
 def export(store, user_id):
+    """ Exports the user's stored data as formatted JSON, excluding password hashes. """
     data = {c: _rows(store, user_id, c) for c in ALL}
     data["users"] = [{k: v for k, v in r.items() if k != "password_hash"} for r in data["users"]]
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 
 def erase(store, user_id):
+    """ Deletes all stored documents belonging to the specified user. """
     for coll in ALL:
         for row in _rows(store, user_id, coll):
             store.delete(coll, row["id"])
 
 
 def compose(answers, prompt):
-    """The message for the model: what happened by button clicks, then what was typed."""
+    """ The message for the model: what happened by button clicks, then what was typed. """
     return "\n".join([*answers, prompt])
 
 
 def confirm_click(ctx, name, arguments, question, yes, conversation_id):
-    """Run a tool again with the user's answer. The model is not asked."""
+    """ Runs a tool again with the user's answer. The model is not asked. """
     said = "Yes" if yes else "No"
     with tracing.agent_turn(said, conversation_id) as root:
         with tracing.tool_call(name, "click", arguments) as span:

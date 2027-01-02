@@ -80,6 +80,7 @@ def upload(ctx, argument: str) -> None:
     print(f"\nUploaded {path.name} ({len(text)} characters).")
 
 def privacy_notice() -> str:
+    """ Builds the CLI privacy notice using the current provider and tracing settings. """
     kept = config.TRACE_RETENTION or "as long as the tracing project's retention setting allows"
     recorded = "also recorded" if config.TRACE_CONTENT else "not recorded"
     return f"""
@@ -100,6 +101,7 @@ opening hours before you rely on them. It plans and does not book.
 """
 
 def main(argv: list[str] | None = None) -> int:
+    """ Configures and runs the Voyager AI command-line travel planner. """
     parser = argparse.ArgumentParser(prog = "Voyager AI", description = "The AI travel planner.")
     parser.add_argument("--trace",
                         action = "store_true",
@@ -194,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         deleted = False
 
         def ask_user(question: str) -> bool:
+            """ Asks the user to confirm an action and tracks whether data was deleted. """
             nonlocal deleted
             approved = confirm(question)
             deleted = deleted or approved

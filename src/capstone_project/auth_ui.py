@@ -1,8 +1,4 @@
-"""Small Streamlit login/register gate for Voyager AI.
-
-Call render_auth_gate(get_store()) near the top of app.py, before creating
-Conversations, Repo contexts, or any other user-specific state.
-"""
+""" Small Streamlit login/register gate for Voyager AI. """
 from __future__ import annotations
 
 import streamlit as st
@@ -11,10 +7,9 @@ from capstone_project import auth
 
 
 def render_auth_gate(store) -> str:
-    """Render login/register UI and return the authenticated Voyager user ID.
+    """ Render login/register UI and return the authenticated Voyager user ID.
 
     The authenticated identity is kept in Streamlit's server-side session state.
-    The old ?u= query parameter is deliberately not trusted as authentication.
     """
     auth.ensure_email_index(store)
 

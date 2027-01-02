@@ -1,5 +1,6 @@
 
-"""Conversations that survive a restart: what a new process needs to carry on where the last one
+"""
+Conversations that survive a restart: what a new process needs to carry on where the last one
 stopped. Kept in the same DocStore as the trips (so in MongoDB when the trips are).
 
 One document per conversation, in the "conversations" collection:
@@ -9,7 +10,8 @@ One document per conversation, in the "conversations" collection:
     the conversation, so for it previous_id is enough;
   - messages, answers: what the web page shows and what it still has to send the model;
   - provider and model: a conversation is only resumed by the model that began it.
-"""
+
+  """
 
 import datetime
 import json
@@ -22,17 +24,19 @@ COLLECTION = "conversations"
 
 
 def _identity(model: Any) -> tuple[str, str]:
-    """Who is talking: a conversation is not carried over to another provider or model."""
+    """ Who is talking: a conversation is not carried over to another provider or model. """
     return config.PROVIDER, getattr(model, "model", config.MODEL)
 
 
 class Conversations:
-    """One user's saved conversations. Only the newest `keep` are kept."""
+    """ One user's saved conversations. Only the newest `keep` are kept. """
 
     def __init__(self, store: DocStore, user_id: str, keep: int = 10) -> None:
+        """ Initializes conversation storage for a user with a maximum history limit. """
         self.store, self.user_id, self.keep = store, user_id, keep
 
     def _rows(self) -> list[Doc]:
+        """ Retrieves all stored conversations belonging to the current user. """
         return self.store.find(COLLECTION, {"user_id": self.user_id})
 
     def save(
@@ -43,7 +47,7 @@ class Conversations:
         messages: list[dict[str, Any]],
         answers: list[str],
     ) -> None:
-        """Create or update a conversation: call it after every message."""
+        """ Creates or updates a conversation: call it after every message."""
         state = llm.export_state(model, previous_id)
         provider, name = _identity(model)
         fields: Doc = {
@@ -64,14 +68,15 @@ class Conversations:
         self._prune()
 
     def _prune(self) -> None:
+        """ Deletes conversations exceeding the configured history limit. """
         rows = sorted(self._rows(), key=lambda r: (r["updated"], r["id"]), reverse=True)
         for row in rows[self.keep:]:
             self.store.delete(COLLECTION, row["id"])
 
     def resume(self, model: Any) -> dict[str, Any] | None:
-        """Load the user's newest conversation into `model` and return what the interface needs
+        """ Loads the user's newest conversation into `model` and return what the interface needs
         ({"id", "previous_id", "messages", "answers"}), or None when there is nothing to resume:
-        no conversation, one of another model, or one whose saved state cannot be read."""
+        no conversation, one of another model, or one whose saved state cannot be read. """
         rows = self._rows()
         if not rows:
             return None

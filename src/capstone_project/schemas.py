@@ -71,6 +71,7 @@ def iso_4217(value: str | None) -> str | None:
 
 
 class CurrencyFields(BaseModel):
+    """ Defines and validates the currency used for trip-related amounts. """
     currency: str = Field(
         default = "EUR",
         description = "ISO 4217 currency code (e.g. EUR, USD, GBP)."
@@ -79,6 +80,7 @@ class CurrencyFields(BaseModel):
     @field_validator("currency")
     @classmethod
     def validate_currency(cls, value: str | None) -> str | None:
+        """ Normalizes and validates a currency code using the ISO 4217 standard. """
         return iso_4217(value)  # only UpdateTrip allows None: nothing to check
     
 class LocationFields(BaseModel):
@@ -114,6 +116,7 @@ class LocationFields(BaseModel):
     @field_validator("location")
     @classmethod
     def validate_location(cls, value: str | None) -> str | None:
+        """ Removex surrounding whitespaces and rejects empty location values."""
         if value is not None:
             value = value.strip()
             if not value:
@@ -122,6 +125,7 @@ class LocationFields(BaseModel):
 
     @model_validator(mode="after")
     def validate_coordinates(self):
+        """ Ensures latitude and longitude are either both provided or both omitted. """
         if (self.lat is None) != (self.lon is None):
             raise ValueError(
                 "Latitude and longitude must be provided together."
@@ -129,9 +133,11 @@ class LocationFields(BaseModel):
         return self
 
 class NoArguments(BaseModel):
+    """ Represents a tool that does not require any input arguments. """
     pass
 
 class ReadDocument(BaseModel):
+    """ Defines the optional document name used when reading uploaded documents. """
     name: str | None = Field(
         None, description = "The document's name; leave out to list them all")
 
@@ -207,6 +213,7 @@ class Operation(LocationFields):
     notes: str | None = None
 
 class UpdateItinerary(TripRef):
+    """ Defines the operations used to update a trip's itinerary. """
     operations: list[Operation] = Field(
         description = "The changes, applied together or not at all."
     )
@@ -264,6 +271,7 @@ class UpdateBooking(BookingID, LocationFields):
 
 
 class ListBookings(TripRef):
+    """ Defines the arguments for listing bookings, optionally filtered by type. """
     type: BookingType | None = Field(
         default = None,
         description = "Filter bookings by type, if specified."

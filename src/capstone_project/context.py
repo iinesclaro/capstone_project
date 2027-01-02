@@ -1,4 +1,4 @@
-"""Builds what the tools work on for one user: their data and their documents."""
+""" Builds what the tools work on for one user: their data and their documents. """
 
 from capstone_project import tools, verify
 from capstone_project.documents import DocumentIndex
@@ -7,14 +7,33 @@ from capstone_project.tools import TRIP_REF_FIELDS, Context
 from capstone_project.schemas import TripRef
 
 def make_context(user_id, store: DocStore | None = None):
-    """`store` is made once per process by the interface."""
+    """
+    Create the context required to execute tools for a specific user.
+    
+    Parameters:
+    user_id: Unique identifier of the traveller.
+    store: Optional document store shared by the application.
+
+    Returns:
+    Context containing the user's repository and document index.
+
+    """
     store = store or make_docstore()
     return Context(repo=Repo(store, user_id), docs=DocumentIndex(store, user_id))
 
 
 def plan_view(ctx, trip_id: int | None = None):
-    """A trip's plan and its checks as the interfaces draw them: computed in code, never by the
-    model. The trip is trip_id, or the most recent one."""
+    """
+    Build a complete view of a trip, including its itinerary and validation results.
+
+    Parameters:
+    ctx: Context containing the user's repository and documents.
+    trip_id: Optional ID of the trip to retrieve. If omitted, the most recent trip is used.
+
+    Returns:
+    Dictionary containing the user's trips, selected trip, itinerary items, bookings, budget summary and validation issues. If no trip exists, returns the available trips and None as the selected trip.
+
+    """
     trips = ctx.repo.trips()
     trip = ctx.repo.trip(trip_id) if trip_id else (trips[-1] if trips else None)
     if trip is None:
@@ -35,8 +54,19 @@ def plan_view(ctx, trip_id: int | None = None):
     }
 
 def trip_in_focus(ctx, calls, message: str) -> int | None:
-    """The trip the last message was about, or None to keep the one shown.
-    calls: the turn's (arguments, result) pairs, in order."""
+    """
+    Identify the trip referenced by the latest message or tool calls.
+    Checks successful tool calls in reverse order to find the associated trip, using booking information, an explicit trip ID, or trip reference arguments. If no tool call identifies a trip, checks whether the message mentions exactly one stored trip destination.
+    
+    Parameters:
+    ctx: Application context containing the repository and trip data.
+    calls: Ordered (arguments, result) pairs from the current turn.
+    message: The user's latest message.
+
+    Returns:
+    int | None: The ID of the identified trip, or None if no unique trip can be determined. None indicates that the currently selected trip should remain unchanged.
+    
+    """
     for arguments, result in reversed(calls):
         if "error" in result:
             continue
