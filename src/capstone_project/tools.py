@@ -154,7 +154,7 @@ def _sync_items(context: Context, booking: dict[str, Any]) -> None:
         same_day = (booking.get("end_date") or start_date) == start_date
         ordered = not (start_time and end_time) or end_time > start_time
         specs = [("main", title, start_date, start_time, end_time if same_day and ordered else None)]
-    kind = {"flight": "transport", "accommodation": "other"}.get(booking["type"], booking["type"])
+    kind = {"flight": "transport"}.get(booking["type"], booking["type"])
 
     for role, name, day, start, end in specs:
         items = context.repo.items(itinerary["id"])

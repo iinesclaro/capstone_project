@@ -9,7 +9,7 @@ import folium
 from streamlit_folium import st_folium
 
 from capstone_project import actions, agent, config, documents, llm, tools, tracing, ui
-from capstone_project.context import make_context, plan_view
+from capstone_project.context import make_context, plan_view, trip_in_focus
 from capstone_project.conversations import Conversations
 from capstone_project.storage import make_docstore
 from capstone_project.verify import CATEGORIES
@@ -90,11 +90,14 @@ def note(line):
     persist()
 
 
+calls = []  # this run's tool calls: (arguments, result)
 def run_tool(name, arguments):
     def confirm(question):  # a page cannot wait for a click: keep the question
         chat["questions"][question] = (name, arguments)
 
-    return tools.run_tool(name, arguments, ctx, confirm)
+    result = tools.run_tool(name, arguments, ctx, confirm)
+    calls.append((arguments, result))
+    return result
 
 
 def answer(question, yes):
@@ -196,9 +199,8 @@ with left:
             st.markdown(response)
         if actions.snapshot(get_store(), user) != before:
             chat["undo"] = before
-        old_ids = {t["id"] for t in before["trips"]}
-        if new_ids := [t["id"] for t in ctx.repo.trips() if t["id"] not in old_ids]:
-            st.session_state.trip_id = new_ids[-1]
+        if trip_id := trip_in_focus(ctx, calls, prompt):
+            st.session_state.trip_id = trip_id
         chat["messages"].append({"role": "assistant", "content": response, "tools": turn.log})
         persist()
         st.rerun()  # redraws the undo button
