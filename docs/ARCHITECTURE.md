@@ -114,8 +114,22 @@ For `delete_trip` and `delete_booking`, `run_tool` also asks for confirmation. T
   - continues a reply after `pause_turn` up to 5 times;
   - never stores a refused, empty or still-paused reply as history;
   - sends `effort` from `config.EFFORT` and appends Anthropic's `web_search` server tool when `WEB_SEARCH` is on;
+  - summarises older turns (see [Rolling summarisation](#rolling-summarisation));
   - can `export()` / `restore()` a conversation as JSON so it survives a restart.
 - **`GeminiModel`**. Uses the Interactions API; the server keeps the conversation, so only an id is needed. Web search is not wired for this provider (`prompts.RESEARCH_OFF` is used).
+
+### Rolling summarisation
+
+Every request sends the whole history, so a long conversation grows in cost and latency. Before a new user message, `ClaudeModel` replaces the older turns with a summary written by the same model (`effort: low`).
+
+- **When:** more than 10 turns are kept, or at least 7 turns exceed 60,000 characters. The latest 4 turns stay word for word. The limits are in `config.py`.
+- **Rolling:** the summary sits at the top of the first kept message, so the next summary reads it and merges it.
+- **Cuts fall between turns**, never between a tool call and its result. Nothing is summarised while a call has no result.
+- **Thinking blocks** are dropped from the kept turns, because the API ties each one to the history before it. Summarising several turns at once keeps this rare.
+- **Failure:** if the request fails, or the summary is empty or cut, the full history is sent.
+- **Trace:** each summary is a `summarise_history` generation.
+
+The user still sees every message in the web app; only what is sent to the model shrinks. `history.py` decides what to cut, `llm.py` makes the request. Gemini keeps the conversation on its server, so this does not apply to it.
 
 `explain(error)` turns API failures into one user-facing sentence (rate limit, no credits, server error, no connection) and **re-raises anything that is a bug**.
 
@@ -257,6 +271,7 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 | `test_currency_validation.py` | Currency code validation in schemas                                                         |
 | `test_storage.py`             | JSON store and `Repo`: ids, cascades, ownership, ordering                                 |
 | `test_storage_mongo.py`       | Same guarantees on a real MongoDB (skipped without `MONGODB_URI`)                         |
+| `test_history.py`             | Rolling summarisation: cut points, failures, restart                                        |
 | `test_llm.py`                 | `ClaudeModel` request shapes (unanswered calls, refusals, error results)                  |
 | `test_conversations.py`       | Resuming conversations after a restart                                                      |
 | `test_cli.py`                 | Terminal output, commands, uploads                                                          |

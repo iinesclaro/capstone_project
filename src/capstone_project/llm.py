@@ -14,7 +14,7 @@ from google import genai
 from google.genai import errors
 from google.genai import interactions as gi
 
-from capstone_project import config, tracing
+from capstone_project import config, history, prompts, tracing
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +144,7 @@ class GeminiModel:
 MAX_TOKENS = 16_000  # Claude requires it; the thinking counts toward it
 MAX_PAUSES = 5  # how many times one reply may be continued after a pause_turn
 MAX_SAVED = 50  # conversations states kept in memory: a turn uses at most MAX_ROUNDS + 1
+SUMMARY_MAX_TOKENS = 4_000  # the thinking counts toward it
 STATUS = {
     "end_turn": "completed",
     "stop_sequence": "completed",
@@ -198,6 +199,8 @@ class ClaudeModel:
 
     def send_text(self, text: str, previous_id: str | None, instruction: str) -> Reply:
         """ Sends a text message to Claude and returns its response. """
+        if previous_id:
+            self._summarise(previous_id)  # only between turns, never inside a tool round
         _log_request(previous_id, instruction, len(self.tools), text)
         waiting = self.saved[previous_id][2] if previous_id else []
         # A call left without a result (the round cap, a cut reply) is a 400: answer it first.
@@ -212,6 +215,37 @@ class ClaudeModel:
         _log_request(previous_id, instruction, len(self.tools), results)
         blocks: list[ContentBlockParam] = [_result_block(r.call.id, r.result) for r in results]
         return self._create(blocks, previous_id, instruction)
+
+    def _summarise(self, reply_id: str) -> None:
+        """ Rolling summarisation: when reply_id's history is long, its older turns are replaced
+        by a summary. If the summary cannot be made, the full history stays. """
+        system, messages, waiting = self.saved[reply_id]
+        cut = history.cut_point(messages)
+        if waiting or cut is None:  # an unanswered call needs its thinking blocks: wait a turn
+            return
+        older = prompts.SUMMARY_REQUEST.format(transcript=history.transcript(messages[:cut]))
+        try:
+            with tracing.model_call("summarise_history", self.model, older) as generation:
+                response = self.client.messages.create(
+                    model=self.model,
+                    max_tokens=SUMMARY_MAX_TOKENS,
+                    system=prompts.SUMMARY_INSTRUCTION,
+                    messages=[{"role": "user", "content": older}],
+                    output_config={"effort": "low"},
+                )
+                text = "".join(b.text for b in response.content if b.type == "text").strip()
+                usage = response.usage
+                tracing.model_result(
+                    generation, response.model, text, [], usage.input_tokens, usage.output_tokens
+                )
+                usable = bool(text) and response.stop_reason == "end_turn"
+                if not usable:  # cut or refused: a partial summary would lose information
+                    tracing.model_failed(generation, "summary_unusable")
+        except anthropic.APIError as error:
+            logger.warning("The conversation was not summarised: %s", type(error).__name__)
+            return
+        if usable:
+            self._remember(reply_id, (system, history.compacted(text, messages[cut:]), []))
 
     def _create(
         self, blocks: list[ContentBlockParam], previous_id: str | None, instruction: str
