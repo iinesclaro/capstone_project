@@ -89,19 +89,12 @@ def ensure_email_index(store: Any) -> None:
             name="unique_account_email",
         )
 
-
 def register_account(
     store: Any,
     email: str,
-    password: str,
-    existing_user_id: str | None = None,
+    password: str
 ) -> str:
-    """Create an account or attach an existing anonymous user ID.
-
-    Attaching the old ID preserves trips already stored under that ID. It is
-    intended as a migration convenience for this project; possession of an
-    old ID alone is not strong identity verification for a public production app.
-    """
+    """Create a new account with a unique Traveller ID."""
     email = normalise_email(email)
     validate_password(password)
     ensure_email_index(store)
@@ -110,30 +103,8 @@ def register_account(
         raise ValueError("An account with this email already exists.")
 
     password_hash = hash_password(password)
-
-    if existing_user_id and existing_user_id.strip():
-        existing_user_id = existing_user_id.strip()
-        matches = store.find("users", {"user_id": existing_user_id})
-        if not matches:
-            raise ValueError("That existing Traveller ID was not found.")
-        account = matches[0]
-        if account.get("password_hash"):
-            raise ValueError("That Traveller ID is already linked to an account.")
-        try:
-            updated = store.update(
-                "users",
-                account["id"],
-                {"email": email, "password_hash": password_hash},
-            )
-        except Exception as exc:
-            if "duplicate" in str(exc).lower():
-                raise ValueError("An account with this email already exists.") from exc
-            raise
-        if updated is None:
-            raise ValueError("The account could not be created. Please try again.")
-        return existing_user_id
-
     user_id = f"user-{uuid.uuid4().hex}"
+
     try:
         store.insert(
             "users",
@@ -145,10 +116,12 @@ def register_account(
         )
     except Exception as exc:
         if "duplicate" in str(exc).lower():
-            raise ValueError("An account with this email already exists.") from exc
+            raise ValueError(
+                "An account with this email already exists."
+            ) from exc
         raise
-    return user_id
 
+    return user_id
 
 def authenticate(store: Any, email: str, password: str) -> tuple[str, str]:
     """Return (user_id, canonical_email) after validating credentials."""

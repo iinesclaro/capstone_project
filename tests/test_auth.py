@@ -18,22 +18,6 @@ def test_register_and_login_new_account(tmp_path):
     assert auth.is_account_user(store, user_id)
 
 
-def test_claim_existing_user_id_keeps_existing_trips(tmp_path):
-    store = JsonDocStore(tmp_path / "data.json")
-    old_id = "guest-abc123"
-    repo = Repo(store, old_id)
-    trip, _ = repo.create_trip({"trip_destination": "Lisbon"})
-
-    claimed_id = auth.register_account(
-        store, "traveller@example.com", "password123",
-        existing_user_id=old_id,
-    )
-
-    assert claimed_id == old_id
-    assert Repo(store, old_id).trip(trip["id"])["trip_destination"] == "Lisbon"
-    assert auth.authenticate(store, "traveller@example.com", "password123")[0] == old_id
-
-
 def test_duplicate_email_and_wrong_password_are_rejected(tmp_path):
     store = JsonDocStore(tmp_path / "data.json")
     auth.register_account(store, "person@example.com", "password123")

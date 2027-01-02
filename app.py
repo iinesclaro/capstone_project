@@ -114,7 +114,6 @@ def undo():
 def erase():
     actions.erase(get_store(), user)
     st.session_state.pop("chat", None)
-    st.session_state.user = f"guest-{uuid.uuid4().hex[:12]}"
     st.session_state.sure = False
     st.session_state.pop("authenticated_user_id", None)
     st.session_state.pop("authenticated_email", None)

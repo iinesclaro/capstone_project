@@ -233,7 +233,7 @@ Commands: `/help`, `/data`, `/upload <path>`, `/docs`, `/clear`, `/undo`and`/qui
 
 The privacy notice comes first, then the login gate (`auth_ui.py`). No chat, context or conversation is created until a user is authenticated; see [Authentication](#9-authentication).
 
-Chat on the left; trip, itinerary, bookings and budget tabs on the right, all computed in code. A page cannot block on `input()`, so a confirmation question is stored and rendered as Yes/No buttons; the click runs the tool again with the user's answer and the model is not involved.
+Chat on the left; trip, itinerary, bookings, budget and map tabs on the right, all computed in code. A page cannot block on `input()`, so a confirmation question is stored and rendered as Yes/No buttons; the click runs the tool again with the user's answer and the model is not involved.
 
 ---
 
@@ -264,7 +264,7 @@ No test reaches the network: the model is scripted (`conftest.ScriptedModel`), t
 | `test_tracing.py`             | Langfuse tracing setup, trace and span creation, metadata                                   |
 | `test_documents.py`           | Reading uploads (text and PDF, size limit), per-user document storage, finding amounts      |
 | `test_app.py`                 | Booking items, date margin, confirmations, web consent screen                               |
-| `test_auth.py`                | Password hashing and length, sign-up, login, claiming an old ID, duplicate email            |
+| `test_auth.py`                | Password hashing and length, sign-up, login, duplicate email                               |
 
 ---
 
