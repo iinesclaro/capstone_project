@@ -21,6 +21,7 @@ Voyager AI **plans, it does not book**: no purchases, no commissions, no live pr
 - Document uploads: `.txt`, `.md`, `.csv`, `.json`, `.pdf`.
 - Confirmation before deleting a trip or booking, and undo for other changes.
 - Resumable conversations and Langfuse tracing.
+- Rolling summarisation of long conversations (Claude only).
 - A Streamlit web app and a terminal CLI.
 
 ## How to run
@@ -164,6 +165,7 @@ app.py                   Streamlit web app
 src/capstone_project/
   agent.py               Agent loop
   llm.py                 Claude and Gemini adapters
+  history.py             Rolling summarisation
   tools.py, schemas.py   Tools and argument models
   verify.py              Rules, checks and budget arithmetic
   storage.py             Repo and JSON / MongoDB stores

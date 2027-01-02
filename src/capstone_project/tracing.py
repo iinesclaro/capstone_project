@@ -89,6 +89,11 @@ def model_result(
     generation.update(model=model, output=_content(output), usage_details=usage)
 
 
+def model_failed(generation: LangfuseGeneration, reason: str) -> None:
+    """ Marks a model request whose answer could not be used, with a short fixed name. """
+    generation.update(level="ERROR", status_message=reason)
+
+
 def tool_call(
     name: str, call_id: str, arguments: dict[str, Any]
 ) -> contextlib.AbstractContextManager[LangfuseTool]:

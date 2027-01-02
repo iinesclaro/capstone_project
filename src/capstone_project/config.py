@@ -42,6 +42,13 @@ MODEL = os.getenv("MODEL", MODELS[PROVIDER])
 
 EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 MAX_ROUNDS = 10  # tool rounds for one message
+
+# Rolling summarisation of the conversation (Claude only: history.py).
+SUMMARY_AFTER_TURNS = 10  # summarise when more turns than this are kept
+SUMMARY_KEEP_TURNS = 4  # the latest turns, always sent word for word
+SUMMARY_AFTER_CHARS = 60_000  # or sooner, when the history is this long (about 15k tokens)
+SUMMARY_MIN_TURNS = 3  # the fewest turns worth summarising for length alone
+SUMMARY_RESULT_CHARS = 1_500  # how much of one tool result the summariser reads
 DATA_DIR = ROOT / os.getenv("DATA_DIR", "data")
 
 MONGODB_URI = os.getenv("MONGODB_URI", "")
