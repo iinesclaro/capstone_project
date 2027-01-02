@@ -60,10 +60,6 @@ def render_auth_gate(store) -> str:
                 st.error(str(exc))
 
     with signup_tab:
-        st.caption(
-            "Already have a Traveller ID? Enter it below to keep access to "
-            "your existing trips. Leave it empty for a new account."
-        )
         with st.form("voyager_signup_form"):
             signup_email = st.text_input("Email", key="voyager_signup_email")
             signup_password = st.text_input(
@@ -75,10 +71,6 @@ def render_auth_gate(store) -> str:
                 "Confirm password",
                 type="password",
                 key="voyager_confirm_password",
-            )
-            old_user_id = st.text_input(
-                "Existing Traveller ID (optional)",
-                key="voyager_existing_user_id",
             )
             signup_submitted = st.form_submit_button(
                 "Create account", type="primary"
@@ -92,8 +84,7 @@ def render_auth_gate(store) -> str:
                     user_id = auth.register_account(
                         store,
                         signup_email,
-                        signup_password,
-                        existing_user_id=old_user_id or None,
+                        signup_password
                     )
                     st.session_state["authenticated_user_id"] = user_id
                     st.session_state["authenticated_email"] = (
@@ -104,8 +95,4 @@ def render_auth_gate(store) -> str:
                 except ValueError as exc:
                     st.error(str(exc))
 
-    st.info(
-        "Your existing trips stay linked to your Traveller ID when you attach "
-        "that ID during account creation."
-    )
     st.stop()
